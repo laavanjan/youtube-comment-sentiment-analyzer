@@ -1,0 +1,10 @@
+# Send only what the API image needs.
+*
+!requirements-api.txt
+!src/
+!flask_api/
+!scripts/__init__.py
+!scripts/download_model.py
+!lgbm_model.pkl
+!tfidf_vectorizer.pkl
+**/__pycache__
