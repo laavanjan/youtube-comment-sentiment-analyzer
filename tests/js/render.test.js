@@ -1,9 +1,9 @@
-// Run with:  node --test yt-chrome-plugin-frontend/tests/
+// Run with:  node --test tests/js/render.test.js
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const R = require("../render.js");
+const R = require("../../yt-chrome-plugin-frontend/render.js");
 
 // A tiny stand-in for the browser DOM that fails if innerHTML is ever used.
 class FakeElement {
@@ -32,7 +32,7 @@ test("a comment containing HTML is shown as plain text", () => {
 
 test("the extension's scripts never use innerHTML", () => {
   for (const file of ["popup.js", "render.js", "options.js"]) {
-    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "..", "..", "yt-chrome-plugin-frontend", file), "utf8");
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(source), `${file} writes HTML`);
   }
 });
