@@ -24,8 +24,8 @@ def main():
 
     raw = ROOT / "data" / "raw"
     raw.mkdir(parents=True, exist_ok=True)
-    train.to_csv(raw / "train.csv", index=False)
-    test.to_csv(raw / "test.csv", index=False)
+    train.to_csv(raw / "train.csv", index=False, lineterminator="\n")
+    test.to_csv(raw / "test.csv", index=False, lineterminator="\n")
     logger.info("Saved %d train and %d test rows to %s", len(train), len(test), raw)
 
 
