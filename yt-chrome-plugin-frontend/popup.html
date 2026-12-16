@@ -43,9 +43,36 @@
       border-radius: 4px;
     }
 
+    .comment-meta {
+      display: flex;
+      justify-content: space-between;
+      color: #666;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    .comment-text {
+      line-height: 1.4;
+      margin-bottom: 6px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
     .comment-sentiment {
       font-weight: bold;
-      color: #0074d9;
+    }
+
+    .message.error {
+      color: #c92a2a;
+    }
+
+    .button {
+      padding: 6px 12px;
+      border: 1px solid #0074d9;
+      border-radius: 4px;
+      background: #0074d9;
+      color: #fff;
+      cursor: pointer;
     }
 
     /* Image Styling */
@@ -90,6 +117,7 @@
 <body>
   <h1>YouTube Comment Insights</h1>
   <div id="output" class="section"></div>
+  <script src="render.js"></script>
   <script src="popup.js"></script>
 </body>
 
