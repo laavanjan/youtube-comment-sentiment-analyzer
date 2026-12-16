@@ -43,9 +43,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     predictions = await postJson(`${apiUrl}/predict_with_timestamps`, { comments });
   } catch (e) {
+    status.textContent = `Fetched ${comments.length} comments.`;
     say(`Couldn't get results from the sentiment API at ${apiUrl}: ${e.message}`, "message error");
     return;
   }
+  status.textContent = `Analysed ${comments.length} comments.`;
 
   const summary = R.summarize(comments, predictions);
   show(R.buildSummary(document, summary));
