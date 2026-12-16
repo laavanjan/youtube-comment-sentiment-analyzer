@@ -1,3 +1,4 @@
 # Keep data files byte-identical on every OS so DVC hashes match
 *.csv text eol=lf
 *.pkl binary
+*.py text eol=lf
