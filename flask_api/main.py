@@ -1,338 +1,234 @@
-import matplotlib
-matplotlib.use('Agg')  # Use non-interactive backend before importing pyplot
+"""Flask API for the YouTube comment sentiment extension.
 
-from flask import Flask, request, jsonify, send_file
-from flask_cors import CORS
+Labels: -1 negative, 0 neutral, 1 positive.
+
+Run for development (from the repo root):   python -m flask_api.main
+Run with Gunicorn (Linux or macOS):         gunicorn -w 2 -b 127.0.0.1:5000 flask_api.main:app
+
+Settings come from environment variables or a .env file; see .env.example.
+"""
+import hashlib
 import io
-import matplotlib.pyplot as plt
-from wordcloud import WordCloud
-import mlflow
-import numpy as np
-import re
-import pandas as pd
-from nltk.corpus import stopwords
-from nltk.stem import WordNetLemmatizer
-from mlflow.tracking import MlflowClient
-import matplotlib.dates as mdates
+import logging
+import os
 import pickle
+import re
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.dates as mdates
+import pandas as pd
+from dotenv import load_dotenv
+from flask import Flask, jsonify, request, send_file
+from flask_cors import CORS
+from matplotlib.figure import Figure
+from wordcloud import WordCloud
+
+from src.text_cleaning import clean_comment, english_stopwords, ensure_nltk_data
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")
+
+HOST = os.environ.get("HOST", "127.0.0.1")
+PORT = int(os.environ.get("PORT", "5000"))
+DEBUG = os.environ.get("FLASK_DEBUG", "0").lower() in ("1", "true", "yes")
+MAX_COMMENTS = int(os.environ.get("MAX_COMMENTS", "500"))
+ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+MODEL_PATH = ROOT / os.environ.get("MODEL_PATH", "lgbm_model.pkl")
+VECTORIZER_PATH = ROOT / os.environ.get("VECTORIZER_PATH", "tfidf_vectorizer.pkl")
+MLFLOW_TRACKING_URI = os.environ.get("MLFLOW_TRACKING_URI") or None
+MLFLOW_MODEL_NAME = os.environ.get("MLFLOW_MODEL_NAME", "yt_chrome_plugin_model")
+MLFLOW_MODEL_VERSION = os.environ.get("MLFLOW_MODEL_VERSION", "1")
+
+logger = logging.getLogger("flask_api")
+
+
+class SentimentModel:
+    """LightGBM + TF-IDF, loaded from the local .pkl files or from MLflow."""
+
+    def __init__(self):
+        with open(VECTORIZER_PATH, "rb") as f:
+            self.vectorizer = pickle.load(f)
+        if MLFLOW_TRACKING_URI:
+            import mlflow  # only needed in this mode; install requirements-train.txt
+
+            mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+            self.model = mlflow.pyfunc.load_model(f"models:/{MLFLOW_MODEL_NAME}/{MLFLOW_MODEL_VERSION}")
+            self.info = {"name": MLFLOW_MODEL_NAME, "version": MLFLOW_MODEL_VERSION, "source": "mlflow"}
+        else:
+            data = MODEL_PATH.read_bytes()
+            self.model = pickle.loads(data)
+            self.info = {"name": "lightgbm-tfidf", "version": hashlib.sha256(data).hexdigest()[:12],
+                         "source": "local"}
+
+    def predict(self, comments):
+        features = self.vectorizer.transform([clean_comment(c) for c in comments])
+        if self.info["source"] == "mlflow":
+            # The MLflow model was logged with named, dense columns.
+            features = pd.DataFrame(features.toarray(), columns=self.vectorizer.get_feature_names_out())
+        return [int(p) for p in self.model.predict(features)]
+
+
+class InvalidInput(ValueError):
+    """Bad request data. The message is sent back to the caller."""
+
+
+def _json_object():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise InvalidInput("Send a JSON object in the request body.")
+    return data
+
+
+def _items(data, key, missing_message):
+    items = data.get(key)
+    if items is None or items == [] or items == {}:
+        raise InvalidInput(missing_message)
+    if not isinstance(items, list):
+        raise InvalidInput(f"'{key}' must be a list.")
+    if len(items) > MAX_COMMENTS:
+        raise InvalidInput(f"'{key}' can have at most {MAX_COMMENTS} items.")
+    return items
+
+
+def _comment_texts(data):
+    comments = _items(data, "comments", "No comments provided")
+    if not all(isinstance(c, str) for c in comments):
+        raise InvalidInput("Every comment must be a string.")
+    return comments
+
+
+def _png(fig_or_image, **savefig_kwargs):
+    buf = io.BytesIO()
+    if isinstance(fig_or_image, Figure):
+        fig_or_image.savefig(buf, format="png", **savefig_kwargs)
+    else:
+        fig_or_image.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
+ensure_nltk_data()  # fail at start-up, with a clear message, if the NLTK data is missing
+sentiment_model = SentimentModel()
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for all routes
-
-# Define the preprocessing function
-def preprocess_comment(comment):
-    """Apply preprocessing transformations to a comment."""
-    try:
-        # Convert to lowercase
-        comment = comment.lower()
-
-        # Remove trailing and leading whitespaces
-        comment = comment.strip()
-
-        # Remove newline characters
-        comment = re.sub(r'\n', ' ', comment)
-
-        # Remove non-alphanumeric characters, except punctuation
-        comment = re.sub(r'[^A-Za-z0-9\s!?.,]', '', comment)
-
-        # Remove stopwords but retain important ones for sentiment analysis
-        stop_words = set(stopwords.words('english')) - {'not', 'but', 'however', 'no', 'yet'}
-        comment = ' '.join([word for word in comment.split() if word not in stop_words])
-
-        # Lemmatize the words
-        lemmatizer = WordNetLemmatizer()
-        comment = ' '.join([lemmatizer.lemmatize(word) for word in comment.split()])
-
-        return comment
-    except Exception as e:
-        print(f"Error in preprocessing comment: {e}")
-        return comment
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
+CORS(app, origins=ALLOWED_ORIGINS or [re.compile(r"^chrome-extension://[a-z]+$")])
 
 
-
-# Load the model and vectorizer from the model registry and local storage
-def load_model_and_vectorizer(model_name, model_version, vectorizer_path):
-    # Set MLflow tracking URI to your server
-    mlflow.set_tracking_uri("http://ec2-54-85-117-83.compute-1.amazonaws.com:5000/")  # Replace with your MLflow tracking URI
-    client = MlflowClient()
-    model_uri = f"models:/{model_name}/{model_version}"
-    model = mlflow.pyfunc.load_model(model_uri)
-    with open(vectorizer_path, 'rb') as file:
-        vectorizer = pickle.load(file)
-   
-    return model, vectorizer
+@app.errorhandler(InvalidInput)
+def handle_invalid_input(exc):
+    return jsonify({"error": str(exc)}), 400
 
 
-
-#def load_model(model_path, vectorizer_path):
-    # """Load the trained model."""
-    # try:
-    #     with open(model_path, 'rb') as file:
-    #         model = pickle.load(file)
-        
-    #     with open(vectorizer_path, 'rb') as file:
-    #         vectorizer = pickle.load(file)
-      
-    #     return model, vectorizer
-    # except Exception as e:
-    #     raise
+@app.errorhandler(413)
+def handle_too_large(_exc):
+    return jsonify({"error": "Request body is too large."}), 413
 
 
-# Initialize the model and vectorizer
-# model, vectorizer = load_model("./lgbm_model.pkl", "./tfidf_vectorizer.pkl")  
-
-#Initialize the model and vectorizer
-model, vectorizer = load_model_and_vectorizer("yt_chrome_plugin_model", "1", "./tfidf_vectorizer.pkl")  # Update paths and versions as needed
-
-@app.route('/')
+@app.route("/")
 def home():
-    return "Welcome to laavanjan sentiment analysis flask api"
+    return "YouTube comment sentiment API. See /health."
 
 
-@app.route('/predict', methods=['POST'])
+@app.route("/health")
+def health():
+    return jsonify({"status": "ok", "model": sentiment_model.info})
+
+
+@app.route("/predict", methods=["POST"])
 def predict():
-    data = request.json
-    comments = data.get('comments')
-    print("i am the comment: ",comments)
-    print("i am the comment type: ",type(comments))
-    
-    if not comments:
-        return jsonify({"error": "No comments provided"}), 400
-
+    comments = _comment_texts(_json_object())
     try:
-        # Preprocess each comment before vectorizing
-        preprocessed_comments = [preprocess_comment(comment) for comment in comments]
-        
-        # Transform comments using the vectorizer
-        transformed_comments = vectorizer.transform(preprocessed_comments)
-
-        # Convert the sparse matrix to dense format
-        dense_comments = transformed_comments.toarray()  # Convert to dense array
-
-        # Convert to DataFrame with correct feature names
-        feature_names = vectorizer.get_feature_names_out()
-        dense_comments_df = pd.DataFrame(dense_comments, columns=feature_names)
-
-        # Make predictions
-        predictions = model.predict(dense_comments_df).tolist()
-        
-        # Convert predictions to strings for consistency
-        # predictions = [str(pred) for pred in predictions]
-    except Exception as e:
-        return jsonify({"error": f"Prediction failed: {str(e)}"}), 500
-    
-    # Return the response with original comments and predicted sentiments
-    response = [{"comment": comment, "sentiment": sentiment} for comment, sentiment in zip(comments, predictions)]
-    return jsonify(response)
+        predictions = sentiment_model.predict(comments)
+    except Exception:
+        logger.exception("Prediction failed")
+        return jsonify({"error": "Prediction failed"}), 500
+    return jsonify([{"comment": c, "sentiment": s} for c, s in zip(comments, predictions)])
 
 
-@app.route('/predict_with_timestamps', methods=['POST'])
+@app.route("/predict_with_timestamps", methods=["POST"])
 def predict_with_timestamps():
-    data = request.json
-    comments_data = data.get('comments')
-    
-    if not comments_data:
-        return jsonify({"error": "No comments provided"}), 400
-
+    items = _items(_json_object(), "comments", "No comments provided")
+    if not all(isinstance(i, dict) and isinstance(i.get("text"), str) and "timestamp" in i for i in items):
+        raise InvalidInput("Every comment must be an object with 'text' (a string) and 'timestamp'.")
+    comments = [i["text"] for i in items]
+    timestamps = [i["timestamp"] for i in items]
     try:
-        comments = [item['text'] for item in comments_data]
-        timestamps = [item['timestamp'] for item in comments_data]
-
-        # Preprocess each comment before vectorizing
-        preprocessed_comments = [preprocess_comment(comment) for comment in comments]
-        
-        # Transform comments using the vectorizer
-        transformed_comments = vectorizer.transform(preprocessed_comments)
-
-        # Convert the sparse matrix to dense format
-        dense_comments = transformed_comments.toarray()  # Convert to dense array
-
-        # Convert to DataFrame with correct feature names
-        feature_names = vectorizer.get_feature_names_out()
-        dense_comments_df = pd.DataFrame(dense_comments, columns=feature_names)
-
-        # print("Feature names:", feature_names)
-        # print("DataFrame columns:", dense_comments_df.columns.tolist())
-        # print("DataFrame shape:", dense_comments_df.shape)
-        
-        # Make predictions
-        predictions = model.predict(dense_comments_df).tolist()  # Convert to list
-
-        # Convert predictions to strings for consistency
-        predictions = [str(pred) for pred in predictions]
-    except Exception as e:
-        return jsonify({"error": f"Prediction failed: {str(e)}"}), 500
-    
-    # Return the response with original comments, predicted sentiments, and timestamps
-    response = [{"comment": comment, "sentiment": sentiment, "timestamp": timestamp} for comment, sentiment, timestamp in zip(comments, predictions, timestamps)]
-    return jsonify(response)
+        predictions = sentiment_model.predict(comments)
+    except Exception:
+        logger.exception("Prediction failed")
+        return jsonify({"error": "Prediction failed"}), 500
+    return jsonify([{"comment": c, "sentiment": str(s), "timestamp": t}
+                    for c, s, t in zip(comments, predictions, timestamps)])
 
 
-@app.route('/generate_chart', methods=['POST'])
+@app.route("/generate_chart", methods=["POST"])
 def generate_chart():
+    counts = _json_object().get("sentiment_counts")
+    if not counts:
+        raise InvalidInput("No sentiment counts provided")
+    if not isinstance(counts, dict):
+        raise InvalidInput("'sentiment_counts' must be an object.")
     try:
-        data = request.get_json()
-        sentiment_counts = data.get('sentiment_counts')
-        
-        if not sentiment_counts:
-            return jsonify({"error": "No sentiment counts provided"}), 400
+        sizes = [int(counts.get(key, 0)) for key in ("1", "0", "-1")]
+    except (TypeError, ValueError):
+        raise InvalidInput("Sentiment counts must be whole numbers.") from None
+    if any(s < 0 for s in sizes) or sum(sizes) == 0:
+        raise InvalidInput("Sentiment counts must be zero or more, and not all zero.")
 
-        # Prepare data for the pie chart
-        labels = ['Positive', 'Neutral', 'Negative']
-        sizes = [
-            int(sentiment_counts.get('1', 0)),
-            int(sentiment_counts.get('0', 0)),
-            int(sentiment_counts.get('-1', 0))
-        ]
-        if sum(sizes) == 0:
-            raise ValueError("Sentiment counts sum to zero")
-        
-        colors = ['#36A2EB', '#C9CBCF', '#FF6384']  # Blue, Gray, Red
+    fig = Figure(figsize=(6, 6))
+    ax = fig.subplots()
+    ax.pie(sizes, labels=["Positive", "Neutral", "Negative"], colors=["#36A2EB", "#C9CBCF", "#FF6384"],
+           autopct="%1.1f%%", startangle=140, textprops={"color": "#212529"})
+    ax.axis("equal")
+    return _png(fig, transparent=True)
 
-        # Generate the pie chart
-        plt.figure(figsize=(6, 6))
-        plt.pie(
-            sizes,
-            labels=labels,
-            colors=colors,
-            autopct='%1.1f%%',
-            startangle=140,
-            textprops={'color': 'w'}
-        )
-        plt.axis('equal')  # Equal aspect ratio ensures that pie is drawn as a circle.
 
-        # Save the chart to a BytesIO object
-        img_io = io.BytesIO()
-        plt.savefig(img_io, format='PNG', transparent=True)
-        img_io.seek(0)
-        plt.close()
-
-        # Return the image as a response
-        return send_file(img_io, mimetype='image/png')
-    except Exception as e:
-        app.logger.error(f"Error in /generate_chart: {e}")
-        return jsonify({"error": f"Chart generation failed: {str(e)}"}), 500
-
-@app.route('/generate_wordcloud', methods=['POST'])
+@app.route("/generate_wordcloud", methods=["POST"])
 def generate_wordcloud():
-    try:
-        data = request.get_json()
-        comments = data.get('comments')
+    text = " ".join(clean_comment(c) for c in _comment_texts(_json_object()))
+    if not text.strip():
+        raise InvalidInput("No words left to draw after cleaning the comments.")
+    cloud = WordCloud(width=800, height=400, background_color="black", colormap="Blues",
+                      stopwords=set(english_stopwords()), collocations=False).generate(text)
+    return _png(cloud.to_image())
 
-        if not comments:
-            return jsonify({"error": "No comments provided"}), 400
 
-        # Preprocess comments
-        preprocessed_comments = [preprocess_comment(comment) for comment in comments]
-
-        # Combine all comments into a single string
-        text = ' '.join(preprocessed_comments)
-
-        # Generate the word cloud
-        wordcloud = WordCloud(
-            width=800,
-            height=400,
-            background_color='black',
-            colormap='Blues',
-            stopwords=set(stopwords.words('english')),
-            collocations=False
-        ).generate(text)
-
-        # Save the word cloud to a BytesIO object
-        img_io = io.BytesIO()
-        wordcloud.to_image().save(img_io, format='PNG')
-        img_io.seek(0)
-
-        # Return the image as a response
-        return send_file(img_io, mimetype='image/png')
-    except Exception as e:
-        app.logger.error(f"Error in /generate_wordcloud: {e}")
-        return jsonify({"error": f"Word cloud generation failed: {str(e)}"}), 500
-
-@app.route('/generate_trend_graph', methods=['POST'])
+@app.route("/generate_trend_graph", methods=["POST"])
 def generate_trend_graph():
+    data = _items(_json_object(), "sentiment_data", "No sentiment data provided")
     try:
-        data = request.get_json()
-        sentiment_data = data.get('sentiment_data')
+        df = pd.DataFrame(data)
+        df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+        df["sentiment"] = df["sentiment"].astype(int)
+    except (KeyError, TypeError, ValueError):
+        raise InvalidInput("Each item needs a valid 'timestamp' and a 'sentiment' of -1, 0 or 1.") from None
+    if not df["sentiment"].isin([-1, 0, 1]).all():
+        raise InvalidInput("Each item needs a valid 'timestamp' and a 'sentiment' of -1, 0 or 1.")
 
-        if not sentiment_data:
-            return jsonify({"error": "No sentiment data provided"}), 400
+    monthly = df.set_index("timestamp").resample("ME")["sentiment"].value_counts().unstack(fill_value=0)
+    monthly = monthly.reindex(columns=[-1, 0, 1], fill_value=0)
+    percentages = monthly.div(monthly.sum(axis=1), axis=0) * 100  # months with no comments stay empty
 
-        # Convert sentiment_data to DataFrame
-        df = pd.DataFrame(sentiment_data)
-        df['timestamp'] = pd.to_datetime(df['timestamp'])
-
-        # Set the timestamp as the index
-        df.set_index('timestamp', inplace=True)
-
-        # Ensure the 'sentiment' column is numeric
-        df['sentiment'] = df['sentiment'].astype(int)
-
-        # Map sentiment values to labels
-        sentiment_labels = {-1: 'Negative', 0: 'Neutral', 1: 'Positive'}
-
-        # Resample the data over monthly intervals and count sentiments
-        monthly_counts = df.resample('M')['sentiment'].value_counts().unstack(fill_value=0)
-
-        # Calculate total counts per month
-        monthly_totals = monthly_counts.sum(axis=1)
-
-        # Calculate percentages
-        monthly_percentages = (monthly_counts.T / monthly_totals).T * 100
-
-        # Ensure all sentiment columns are present
-        for sentiment_value in [-1, 0, 1]:
-            if sentiment_value not in monthly_percentages.columns:
-                monthly_percentages[sentiment_value] = 0
-
-        # Sort columns by sentiment value
-        monthly_percentages = monthly_percentages[[-1, 0, 1]]
-
-        # Plotting
-        plt.figure(figsize=(12, 6))
-
-        colors = {
-            -1: 'red',     # Negative sentiment
-            0: 'gray',     # Neutral sentiment
-            1: 'green'     # Positive sentiment
-        }
-
-        for sentiment_value in [-1, 0, 1]:
-            plt.plot(
-                monthly_percentages.index,
-                monthly_percentages[sentiment_value],
-                marker='o',
-                linestyle='-',
-                label=sentiment_labels[sentiment_value],
-                color=colors[sentiment_value]
-            )
-
-        plt.title('Monthly Sentiment Percentage Over Time')
-        plt.xlabel('Month')
-        plt.ylabel('Percentage of Comments (%)')
-        plt.grid(True)
-        plt.xticks(rotation=45)
-
-        # Format the x-axis dates
-        plt.gca().xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
-        plt.gca().xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=12))
-
-        plt.legend()
-        plt.tight_layout()
-
-        # Save the trend graph to a BytesIO object
-        img_io = io.BytesIO()
-        plt.savefig(img_io, format='PNG')
-        img_io.seek(0)
-        plt.close()
-
-        # Return the image as a response
-        return send_file(img_io, mimetype='image/png')
-    except Exception as e:
-        app.logger.error(f"Error in /generate_trend_graph: {e}")
-        return jsonify({"error": f"Trend graph generation failed: {str(e)}"}), 500
+    fig = Figure(figsize=(12, 6))
+    ax = fig.subplots()
+    for value, label, color in ((-1, "Negative", "red"), (0, "Neutral", "gray"), (1, "Positive", "green")):
+        ax.plot(percentages.index, percentages[value], marker="o", linestyle="-", label=label, color=color)
+    ax.set_title("Monthly Sentiment Percentage Over Time")
+    ax.set_xlabel("Month")
+    ax.set_ylabel("Percentage of Comments (%)")
+    ax.grid(True)
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=12))
+    ax.tick_params(axis="x", labelrotation=45)
+    ax.legend()
+    fig.tight_layout()
+    return _png(fig)
 
 
-
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    app.run(host=HOST, port=PORT, debug=DEBUG)
