@@ -15,6 +15,10 @@ Writes results/comparison.json, results/comparison.md, results/comparison_predic
 and results/comparison_errors.csv. Refuses to run again unless --force is given,
 because the test set should be used once.
 """
+# onnxruntime must be imported before pandas on Windows: pyarrow (loaded by pandas) bundles an
+# older msvcp140.dll, and onnxruntime crashes with an access violation if that one loads first.
+import onnxruntime  # noqa: F401  isort: skip
+
 import argparse
 import json
 import pickle
