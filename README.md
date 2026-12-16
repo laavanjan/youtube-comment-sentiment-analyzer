@@ -31,11 +31,42 @@ Below are screenshots of the Chrome extension and API in action:
 
 ---
 
+## Quick start
+
+You need Python 3.11 and Google Chrome. Run these from the repo root.
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
+pip install -r requirements-api.txt
+python -m nltk.downloader stopwords wordnet
+python -m flask_api.main
+```
+
+The API now runs at http://127.0.0.1:5000. Open http://127.0.0.1:5000/health to check it. It uses the model files in the repo, so no MLflow server is needed. Settings are in `.env.example`: copy it to `.env` to change them. On Linux or macOS you can run it with Gunicorn instead: `gunicorn -w 2 -b 127.0.0.1:5000 flask_api.main:app`.
+
+To use the Chrome extension:
+
+1. Create a YouTube Data API key in the Google Cloud console, with the YouTube Data API v3 enabled.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.
+3. Open the extension's **Options**, paste the key and save.
+4. Open a YouTube video and click the extension.
+
+To rerun the training pipeline and the tests:
+
+```bash
+pip install -r requirements-train.txt
+dvc repro           # set MLFLOW_TRACKING_URI first to log to an MLflow server
+pytest
+```
+
+---
+
 ## API & Frontend Components
 
 ### Flask API (`flask_api/main.py`)
 - Provides REST endpoints for sentiment prediction.
-- Loads the trained model from MLflow Model Registry and a local TF-IDF vectorizer.
+- Loads the local LightGBM model and TF-IDF vectorizer, or the model from the MLflow Model Registry when `MLFLOW_TRACKING_URI` is set.
 - Endpoints:
   - `/predict` (POST): Predicts sentiment for a list of comments.
   - `/predict_with_timestamps` (POST): Predicts sentiment for comments with timestamps.
@@ -49,12 +80,12 @@ Below are screenshots of the Chrome extension and API in action:
 - Returns: List of comments with predicted sentiment.
 
 ### Chrome Extension Frontend (`yt-chrome-plugin-frontend/`)
-- Contains `manifest.json`, `popup.html`, and `popup.js` for a Chrome extension UI.
+- Contains `manifest.json`, `popup.html`, `popup.js`, `render.js` and an options page for the YouTube API key and API address.
 - Allows users to interact with the Flask API directly from YouTube.
 - UI is now a modern, light theme with color-coded sentiment cards (green for Positive, yellow for Neutral, red for Negative).
 - Comments are displayed in clean, minimalist cards with timestamps and sentiment labels.
 - Metrics and charts are shown in a visually appealing layout.
-- Permissions in `manifest.json` include both `http://localhost/*` and `http://127.0.0.1/*` for local API access.
+- `host_permissions` cover the YouTube API and a local API on `localhost` or `127.0.0.1`. Chrome asks for permission when you set any other API address.
 - See the folder for implementation details and customization options.
 ---
 ---
@@ -62,7 +93,7 @@ Below are screenshots of the Chrome extension and API in action:
 ## Data & Model Artifacts
 - All processed data is in the `data/` folder (raw and interim CSVs).
 - Model artifacts: `lgbm_model.pkl`, `tfidf_vectorizer.pkl`.
-- MLflow experiment tracking: `experiment_info.json`, `dvc.yaml`, `dvc.lock`.
+- Pipeline: `dvc.yaml`, `dvc.lock`. Test metrics: `results/lightgbm_reddit.json`.
 ---
 
 ## Project Structure
@@ -72,7 +103,9 @@ Below are screenshots of the Chrome extension and API in action:
 - `flask_api/`: Flask REST API for serving predictions.
 - `yt-chrome-plugin-frontend/`: Chrome extension for user interaction.
 - `data/`: Raw and processed datasets.
-- `requirements.txt`, `setup.py`: Project dependencies and setup.
+- `requirements-api.txt`: packages for the API. `requirements-train.txt`: packages for the pipeline and tests.
+- `results/`: metrics saved by the pipeline.
+- `tests/`: pytest tests (they also run the extension's JavaScript tests).
 
 ## 1. 1_Preprocessing_&_EDA.ipynb
 
