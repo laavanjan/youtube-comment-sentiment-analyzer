@@ -1,0 +1,13 @@
+# Packages needed to run the Flask API (Python 3.11).
+# scikit-learn and lightgbm must match the versions that saved the .pkl files.
+flask==3.0.3
+flask-cors==5.0.0
+gunicorn==23.0.0
+python-dotenv==1.0.1
+lightgbm==4.5.0
+scikit-learn==1.7.1
+numpy==2.1.2
+pandas==2.2.3
+matplotlib==3.9.2
+wordcloud==1.9.3
+nltk==3.9.1
