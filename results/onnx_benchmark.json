@@ -1,0 +1,56 @@
+{
+  "cpu": "Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",
+  "threads": 2,
+  "models": {
+    "models\\onnx": {
+      "seconds_for_500_val_comments": 22.0,
+      "val_macro_f1": 0.7613,
+      "size_mb": 125.4
+    },
+    "models\\onnx_serving": {
+      "seconds_for_500_val_comments": 26.24,
+      "val_macro_f1": 0.7572,
+      "size_mb": 125.1
+    }
+  },
+  "agreement_between_models": 0.954,
+  "note": "models\\onnx is the notebook's 8-bit export (served). models\\onnx_serving was the same model re-exported with ONNX Runtime's transformer fusion before 8-bit quantisation: slower and less accurate on this CPU, so it was dropped.",
+  "other_variants_seconds_for_500_val_comments": {
+    "fp32_onnx": 38.76,
+    "fp32_onnx_fused": 48.65
+  },
+  "max_length_experiment": {
+    "note": "models\\onnx, 500 validation comments on 2 threads; macro F1 on all 5,000 validation comments. A Docker build ran at the same time, so these timings are a little high. Kept 128.",
+    "128": {
+      "seconds": 26.45,
+      "val_macro_f1": 0.7613
+    },
+    "96": {
+      "seconds": 26.89,
+      "val_macro_f1": 0.7615
+    },
+    "64": {
+      "seconds": 25.92,
+      "val_macro_f1": 0.7583
+    },
+    "48": {
+      "seconds": 20.09,
+      "val_macro_f1": 0.7535
+    }
+  },
+  "comment_length_experiment": {
+    "note": "models\\onnx on 2 threads, median of 3 runs of 500 comments",
+    "typical_val_median_20_tokens_seconds": 23.13,
+    "shortest_val_median_7_tokens_seconds": 3.7,
+    "nice_video_x500_4_tokens_seconds": 1.91
+  },
+  "docker_container_2_cpus": {
+    "note": "POST /predict with the first 500 validation comments, --cpus 2, ONNX_THREADS=2, median of 3 after a warm-up",
+    "seconds": [
+      26.2,
+      27.5,
+      31.2
+    ],
+    "median_seconds": 27.5
+  }
+}
