@@ -1,0 +1,267 @@
+name: Ethics Code Analyzer
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  ethics-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+      
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        pip install PyGithub python-dotenv
+    
+    - name: Create Ethics Analyzer Script
+      run: |
+        cat > ethics_analyzer.py << 'SCRIPT_END'
+        import ast
+        import re
+        from collections import defaultdict
+        from typing import Dict, List, Any
+        from dataclasses import dataclass
+
+        @dataclass
+        class EthicsIssue:
+            file_path: str
+            line_number: int
+            issue_type: str
+            severity: str
+            message: str
+            suggestion: str
+            code_snippet: str
+
+        class EthicsAnalyzer:
+            def __init__(self):
+                self.biased_terms = {
+                    'bias': ['blacklist', 'whitelist', 'master', 'slave', 'cripple', 'dummy', 'sanitize'],
+                    'gender': ['he', 'she', 'man', 'woman', 'male', 'female', 'boy', 'girl', 'guys'],
+                    'race': ['white', 'black', 'asian', 'indian', 'native', 'colored'],
+                    'ability': ['blind', 'deaf', 'mute', 'retard', 'insane', 'crazy']
+                }
+                
+                self.privacy_patterns = [
+                    r'(password|pwd|pass)\s*[=:]\s*["\'][^"\']*["\']',
+                    r'(api[_-]?key|secret|token)\s*[=:]\s*["\'][^"\']*["\']',
+                ]
+                
+                self.issues = []
+            
+            def analyze_file(self, file_path: str, content: str):
+                file_issues = []
+                try:
+                    tree = ast.parse(content)
+                    file_issues.extend(self._analyze_ast(tree, file_path))
+                except:
+                    pass
+                file_issues.extend(self._analyze_text(content, file_path))
+                self.issues.extend(file_issues)
+                return file_issues
+            
+            def _analyze_ast(self, tree, file_path):
+                issues = []
+                for node in ast.walk(tree):
+                    node_lineno = getattr(node, 'lineno', 1)
+                    
+                    if isinstance(node, (ast.Name, ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)):
+                        name = getattr(node, 'id', getattr(node, 'name', ''))
+                        if name:
+                            issues.extend(self._check_naming_bias(name, node_lineno, file_path))
+                    
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                        issues.extend(self._check_string_bias(node.value, node_lineno, file_path))
+                
+                return issues
+            
+            def _analyze_text(self, content, file_path):
+                issues = []
+                lines = content.split('\n')
+                
+                for i, line in enumerate(lines, 1):
+                    for pattern in self.privacy_patterns:
+                        if re.search(pattern, line, re.IGNORECASE):
+                            issues.append(EthicsIssue(
+                                file_path=file_path, line_number=i, issue_type='privacy',
+                                severity='critical', message='Potential hardcoded credential',
+                                suggestion='Use environment variables', code_snippet=line.strip()[:100]
+                            ))
+                    
+                    if line.strip().startswith('#'):
+                        issues.extend(self._check_string_bias(line, i, file_path))
+                
+                return issues
+            
+            def _check_naming_bias(self, name, line, file_path):
+                issues = []
+                name_lower = name.lower()
+                
+                for issue_type, terms in self.biased_terms.items():
+                    for term in terms:
+                        if term in name_lower:
+                            issues.append(EthicsIssue(
+                                file_path=file_path, line_number=line, issue_type=issue_type,
+                                severity='medium', message=f'Biased identifier: {name}',
+                                suggestion=f'Avoid "{term}" - use neutral alternatives',
+                                code_snippet=name
+                            ))
+                return issues
+            
+            def _check_string_bias(self, text, line, file_path):
+                issues = []
+                text_lower = text.lower()
+                
+                for issue_type, terms in self.biased_terms.items():
+                    for term in terms:
+                        if term in text_lower:
+                            issues.append(EthicsIssue(
+                                file_path=file_path, line_number=line, issue_type=issue_type,
+                                severity='low', message=f'Biased language: "{term}"',
+                                suggestion='Use inclusive language',
+                                code_snippet=text[:80] + '...' if len(text) > 80 else text
+                            ))
+                
+                return issues[:2]
+            
+            def generate_report(self):
+                by_type = defaultdict(int)
+                severity_counts = defaultdict(int)
+                
+                for issue in self.issues:
+                    by_type[issue.issue_type] += 1
+                    severity_counts[issue.severity] += 1
+                
+                ethical_score = max(0, 100 - (len(self.issues) * 1.5))
+                
+                return {
+                    'total_issues': len(self.issues),
+                    'ethical_score': round(ethical_score, 1),
+                    'issues_by_severity': dict(severity_counts),
+                    'issues_by_type': dict(by_type),
+                    'issues': self.issues
+                }
+        SCRIPT_END
+    
+    - name: Run Ethics Analysis
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        python << 'PYTHON_END'
+        from github import Github, Auth
+        from ethics_analyzer import EthicsAnalyzer
+        import os
+        import json
+        from datetime import datetime
+
+        repo_name = os.environ['GITHUB_REPOSITORY']
+        token = os.environ['GITHUB_TOKEN']
+        
+        auth = Auth.Token(token)
+        g = Github(auth=auth)
+        repo = g.get_repo(repo_name)
+        
+        print(f"Analyzing {repo_name}...")
+        
+        def get_python_files(repo):
+            files = []
+            contents = repo.get_contents("")
+            while contents:
+                file_content = contents.pop(0)
+                if file_content.type == "dir":
+                    try:
+                        contents.extend(repo.get_contents(file_content.path))
+                    except:
+                        pass
+                elif file_content.name.endswith('.py'):
+                    files.append(file_content)
+                    print(f"  Found: {file_content.path}")
+            return files
+        
+        analyzer = EthicsAnalyzer()
+        py_files = get_python_files(repo)
+        
+        print(f"\nTotal Python files: {len(py_files)}")
+        
+        for file in py_files:
+            print(f"  Analyzing {file.path}...")
+            content = file.decoded_content.decode('utf-8')
+            analyzer.analyze_file(file.path, content)
+        
+        report = analyzer.generate_report()
+        
+        report_json = {
+            'total_issues': report['total_issues'],
+            'ethical_score': report['ethical_score'],
+            'issues_by_severity': report['issues_by_severity'],
+            'issues_by_type': report['issues_by_type'],
+            'issues': [
+                {
+                    'file_path': i.file_path,
+                    'line_number': i.line_number,
+                    'issue_type': i.issue_type,
+                    'severity': i.severity,
+                    'message': i.message,
+                    'suggestion': i.suggestion,
+                    'code_snippet': i.code_snippet
+                } for i in report['issues']
+            ]
+        }
+        
+        with open('ethics_report.json', 'w') as f:
+            json.dump(report_json, f, indent=2)
+        
+        print(f"\nEthics Score: {report['ethical_score']}/100")
+        print(f"Total Issues: {report['total_issues']}")
+        print(f"By Severity: {report['issues_by_severity']}")
+        print(f"By Type: {report['issues_by_type']}")
+        
+        critical = [i for i in report['issues'] if i.severity == 'critical']
+        if critical:
+            scan_date = datetime.now().strftime('%Y-%m-%d %H:%M UTC')
+            issue_title = f"Ethics Scan: {report['total_issues']} Issues (Score: {report['ethical_score']}/100)"
+            critical_list = '\n'.join([f"- {i.file_path}:{i.line_number} - {i.message}" for i in critical[:10]])
+            
+            issue_body = "Automated Ethics Analysis Report\n\n"
+            issue_body += f"Scan Date: {scan_date}\n"
+            issue_body += f"Repository: {repo_name}\n"
+            issue_body += f"Ethical Score: {report['ethical_score']}/100\n\n"
+            issue_body += "Summary\n"
+            issue_body += f"- Total Issues: {report['total_issues']}\n"
+            issue_body += f"- Critical: {len(critical)}\n"
+            issue_body += f"- By Severity: {report['issues_by_severity']}\n"
+            issue_body += f"- By Type: {report['issues_by_type']}\n\n"
+            issue_body += "Critical Issues (Top 10)\n"
+            issue_body += critical_list + "\n\n"
+            issue_body += "Recommended Actions\n"
+            issue_body += "1. Fix critical privacy/security issues immediately\n"
+            issue_body += "2. Review and update biased language\n"
+            issue_body += "3. Update names to use inclusive terminology\n"
+            issue_body += "4. Re-run the analyzer after fixes\n"
+            
+            repo.create_issue(title=issue_title, body=issue_body)
+            print("\nGitHub issue created!")
+        else:
+            print("\nNo critical issues found!")
+        
+        PYTHON_END
+    
+    - name: Upload Report
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ethics-report
+        path: ethics_report.json
