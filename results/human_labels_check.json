@@ -1,0 +1,39 @@
+{
+  "n": 500,
+  "agreement": 0.748,
+  "cohen_kappa": 0.622,
+  "agreement_by_dataset_label": {
+    "negative": 0.8383,
+    "neutral": 0.6467,
+    "positive": 0.759
+  },
+  "confusion_matrix": {
+    "rows_dataset_label_cols_your_label": [
+      "negative",
+      "neutral",
+      "positive"
+    ],
+    "matrix": [
+      [
+        140,
+        24,
+        3
+      ],
+      [
+        29,
+        108,
+        30
+      ],
+      [
+        18,
+        22,
+        126
+      ]
+    ]
+  },
+  "your_label_counts": {
+    "negative": 187,
+    "neutral": 154,
+    "positive": 159
+  }
+}
