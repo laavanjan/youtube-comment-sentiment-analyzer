@@ -1,3 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
 venv/
+.pytest_cache/
+
+# Settings and secrets
+.env
+
+# Data and pipeline outputs (data/raw is kept in Git on purpose)
 data/*
+!data/raw/
+!data/.gitignore
 /experiment_info.json
+mlruns/
+mlartifacts/
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
