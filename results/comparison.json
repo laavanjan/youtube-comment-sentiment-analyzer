@@ -1,0 +1,247 @@
+{
+  "test_set": "data/human_test/human_test.csv (hand labels)",
+  "n": 500,
+  "models": {
+    "lightgbm": {
+      "label": "LightGBM + TF-IDF",
+      "size_mb": 3.9,
+      "seconds_for_500": 0.12,
+      "metrics": {
+        "n": 500,
+        "accuracy": 0.46,
+        "macro_f1": 0.45,
+        "recall_negative": 0.246,
+        "recall_neutral": 0.6169,
+        "recall_positive": 0.5597,
+        "confusion_matrix": {
+          "rows_true_cols_pred": [
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "matrix": [
+            [
+              46,
+              82,
+              59
+            ],
+            [
+              19,
+              95,
+              40
+            ],
+            [
+              10,
+              60,
+              89
+            ]
+          ]
+        }
+      },
+      "macro_f1_vs_dataset_labels": 0.4362,
+      "ci95": {
+        "accuracy": [
+          0.414,
+          0.504
+        ],
+        "macro_f1": [
+          0.4037,
+          0.4927
+        ],
+        "recall_negative": [
+          0.1856,
+          0.3114
+        ],
+        "macro_f1_vs_baseline": [
+          0.0,
+          0.0
+        ]
+      },
+      "macro_f1_gain_vs_lightgbm": 0.0
+    },
+    "cardiff_base": {
+      "label": "Cardiff RoBERTa, not fine-tuned",
+      "size_mb": 498.6,
+      "seconds_for_500": 37.0,
+      "metrics": {
+        "n": 500,
+        "accuracy": 0.784,
+        "macro_f1": 0.7846,
+        "recall_negative": 0.7914,
+        "recall_neutral": 0.7338,
+        "recall_positive": 0.8239,
+        "confusion_matrix": {
+          "rows_true_cols_pred": [
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "matrix": [
+            [
+              148,
+              36,
+              3
+            ],
+            [
+              28,
+              113,
+              13
+            ],
+            [
+              9,
+              19,
+              131
+            ]
+          ]
+        }
+      },
+      "macro_f1_vs_dataset_labels": 0.7046,
+      "ci95": {
+        "accuracy": [
+          0.746,
+          0.818
+        ],
+        "macro_f1": [
+          0.7482,
+          0.8186
+        ],
+        "recall_negative": [
+          0.7309,
+          0.85
+        ],
+        "macro_f1_vs_baseline": [
+          0.2843,
+          0.3858
+        ]
+      },
+      "macro_f1_gain_vs_lightgbm": 0.3346
+    },
+    "finetuned": {
+      "label": "Fine-tuned RoBERTa",
+      "size_mb": 498.6,
+      "seconds_for_500": 36.87,
+      "metrics": {
+        "n": 500,
+        "accuracy": 0.78,
+        "macro_f1": 0.7756,
+        "recall_negative": 0.8449,
+        "recall_neutral": 0.6883,
+        "recall_positive": 0.7925,
+        "confusion_matrix": {
+          "rows_true_cols_pred": [
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "matrix": [
+            [
+              158,
+              22,
+              7
+            ],
+            [
+              26,
+              106,
+              22
+            ],
+            [
+              9,
+              24,
+              126
+            ]
+          ]
+        }
+      },
+      "macro_f1_vs_dataset_labels": 0.755,
+      "ci95": {
+        "accuracy": [
+          0.744,
+          0.814
+        ],
+        "macro_f1": [
+          0.7392,
+          0.8103
+        ],
+        "recall_negative": [
+          0.7906,
+          0.8962
+        ],
+        "macro_f1_vs_baseline": [
+          0.2723,
+          0.3795
+        ]
+      },
+      "macro_f1_gain_vs_lightgbm": 0.3256
+    },
+    "finetuned_int8_onnx": {
+      "label": "Fine-tuned RoBERTa, 8-bit ONNX",
+      "size_mb": 125.4,
+      "seconds_for_500": 23.96,
+      "metrics": {
+        "n": 500,
+        "accuracy": 0.774,
+        "macro_f1": 0.7708,
+        "recall_negative": 0.8235,
+        "recall_neutral": 0.7078,
+        "recall_positive": 0.7799,
+        "confusion_matrix": {
+          "rows_true_cols_pred": [
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "matrix": [
+            [
+              154,
+              25,
+              8
+            ],
+            [
+              23,
+              109,
+              22
+            ],
+            [
+              10,
+              25,
+              124
+            ]
+          ]
+        }
+      },
+      "macro_f1_vs_dataset_labels": 0.7598,
+      "ci95": {
+        "accuracy": [
+          0.736,
+          0.81
+        ],
+        "macro_f1": [
+          0.7328,
+          0.8067
+        ],
+        "recall_negative": [
+          0.7672,
+          0.8764
+        ],
+        "macro_f1_vs_baseline": [
+          0.2645,
+          0.3756
+        ]
+      },
+      "macro_f1_gain_vs_lightgbm": 0.3208
+    }
+  },
+  "best_model": "cardiff_base",
+  "best_model_errors": 108,
+  "int8_minus_full_macro_f1": -0.0048,
+  "int8_agreement_with_full": 0.964,
+  "settings": {
+    "threads": 2,
+    "batch_size": 32,
+    "max_length": 128,
+    "bootstrap_resamples": 2000,
+    "seed": 42,
+    "timing": "median of 3 runs after a warm-up"
+  },
+  "environment": "Intel64 Family 6 Model 142 Stepping 10, GenuineIntel, Windows 10, Python 3.11.6, torch 2.15.0+cpu, transformers 4.57.6, onnxruntime 1.32.0, scikit-learn 1.7.1"
+}
