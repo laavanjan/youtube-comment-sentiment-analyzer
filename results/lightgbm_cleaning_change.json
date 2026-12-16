@@ -1,0 +1,87 @@
+{
+  "test_set": "Reddit comments (data/raw/test.csv)",
+  "before": {
+    "description": "model and cleaning from commit 53083cf",
+    "metrics": {
+      "n": 7359,
+      "accuracy": 0.7839,
+      "macro_f1": 0.7656,
+      "recall_negative": 0.6385,
+      "recall_neutral": 0.9227,
+      "recall_positive": 0.7465,
+      "confusion_matrix": {
+        "rows_true_cols_pred": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "matrix": [
+          [
+            1067,
+            305,
+            299
+          ],
+          [
+            132,
+            2387,
+            68
+          ],
+          [
+            382,
+            404,
+            2315
+          ]
+        ]
+      }
+    },
+    "examples": {
+      "I don't like this": "neutral",
+      "I don’t like this video": "neutral",
+      "This isn't good": "positive",
+      "I can't stop watching": "neutral",
+      "Great video, thanks!": "positive"
+    }
+  },
+  "after": {
+    "description": "retrained with contractions expanded",
+    "metrics": {
+      "n": 7359,
+      "accuracy": 0.7843,
+      "macro_f1": 0.7658,
+      "recall_negative": 0.6361,
+      "recall_neutral": 0.9235,
+      "recall_positive": 0.7481,
+      "confusion_matrix": {
+        "rows_true_cols_pred": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "matrix": [
+          [
+            1063,
+            305,
+            303
+          ],
+          [
+            131,
+            2389,
+            67
+          ],
+          [
+            380,
+            401,
+            2320
+          ]
+        ]
+      }
+    },
+    "examples": {
+      "I don't like this": "neutral",
+      "I don’t like this video": "neutral",
+      "This isn't good": "negative",
+      "I can't stop watching": "neutral",
+      "Great video, thanks!": "positive"
+    }
+  }
+}

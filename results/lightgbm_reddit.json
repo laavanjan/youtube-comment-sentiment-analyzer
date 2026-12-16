@@ -1,0 +1,34 @@
+{
+  "n": 7359,
+  "accuracy": 0.7843,
+  "macro_f1": 0.7658,
+  "recall_negative": 0.6361,
+  "recall_neutral": 0.9235,
+  "recall_positive": 0.7481,
+  "confusion_matrix": {
+    "rows_true_cols_pred": [
+      "negative",
+      "neutral",
+      "positive"
+    ],
+    "matrix": [
+      [
+        1063,
+        305,
+        303
+      ],
+      [
+        131,
+        2389,
+        67
+      ],
+      [
+        380,
+        401,
+        2320
+      ]
+    ]
+  },
+  "model": "LightGBM + TF-IDF",
+  "test_set": "Reddit comments (data/raw/test.csv)"
+}
