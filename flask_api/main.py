@@ -6,7 +6,14 @@ Run for development (from the repo root):   python -m flask_api.main
 Run with Gunicorn (Linux or macOS):         gunicorn -w 2 -b 127.0.0.1:5000 flask_api.main:app
 
 Settings come from environment variables or a .env file; see .env.example.
+SENTIMENT_BACKEND picks the model: "lightgbm" (default, files in the repo) or "onnx"
+(the fine-tuned RoBERTa model; download it first with python -m scripts.download_model).
 """
+try:  # On Windows, onnxruntime must load before pandas/pyarrow (they ship an older msvcp140.dll).
+    import onnxruntime  # noqa: F401
+except ImportError:
+    pass
+
 import hashlib
 import io
 import logging
@@ -41,11 +48,14 @@ VECTORIZER_PATH = ROOT / os.environ.get("VECTORIZER_PATH", "tfidf_vectorizer.pkl
 MLFLOW_TRACKING_URI = os.environ.get("MLFLOW_TRACKING_URI") or None
 MLFLOW_MODEL_NAME = os.environ.get("MLFLOW_MODEL_NAME", "yt_chrome_plugin_model")
 MLFLOW_MODEL_VERSION = os.environ.get("MLFLOW_MODEL_VERSION", "1")
+SENTIMENT_BACKEND = os.environ.get("SENTIMENT_BACKEND", "lightgbm").strip().lower()
+ONNX_MODEL_DIR = ROOT / os.environ.get("ONNX_MODEL_DIR", "models/onnx")
+ONNX_THREADS = int(os.environ.get("ONNX_THREADS", "0"))
 
 logger = logging.getLogger("flask_api")
 
 
-class SentimentModel:
+class LightGbmSentimentModel:
     """LightGBM + TF-IDF, loaded from the local .pkl files or from MLflow."""
 
     def __init__(self):
@@ -56,12 +66,13 @@ class SentimentModel:
 
             mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
             self.model = mlflow.pyfunc.load_model(f"models:/{MLFLOW_MODEL_NAME}/{MLFLOW_MODEL_VERSION}")
-            self.info = {"name": MLFLOW_MODEL_NAME, "version": MLFLOW_MODEL_VERSION, "source": "mlflow"}
+            self.info = {"name": MLFLOW_MODEL_NAME, "version": MLFLOW_MODEL_VERSION, "source": "mlflow",
+                         "backend": "lightgbm"}
         else:
             data = MODEL_PATH.read_bytes()
             self.model = pickle.loads(data)
             self.info = {"name": "lightgbm-tfidf", "version": hashlib.sha256(data).hexdigest()[:12],
-                         "source": "local"}
+                         "source": "local", "backend": "lightgbm"}
 
     def predict(self, comments):
         features = self.vectorizer.transform([clean_comment(c) for c in comments])
@@ -69,6 +80,18 @@ class SentimentModel:
             # The MLflow model was logged with named, dense columns.
             features = pd.DataFrame(features.toarray(), columns=self.vectorizer.get_feature_names_out())
         return [int(p) for p in self.model.predict(features)]
+
+
+def load_sentiment_model():
+    if SENTIMENT_BACKEND == "lightgbm":
+        return LightGbmSentimentModel()
+    if SENTIMENT_BACKEND == "onnx":
+        from src.onnx_sentiment import OnnxSentimentModel
+
+        model = OnnxSentimentModel(ONNX_MODEL_DIR, threads=ONNX_THREADS)
+        model.info["backend"] = "onnx"
+        return model
+    raise ValueError(f"SENTIMENT_BACKEND must be 'lightgbm' or 'onnx', not '{SENTIMENT_BACKEND}'.")
 
 
 class InvalidInput(ValueError):
@@ -111,7 +134,7 @@ def _png(fig_or_image, **savefig_kwargs):
 
 
 ensure_nltk_data()  # fail at start-up, with a clear message, if the NLTK data is missing
-sentiment_model = SentimentModel()
+sentiment_model = load_sentiment_model()
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
