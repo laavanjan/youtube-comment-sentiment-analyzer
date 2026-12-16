@@ -36,9 +36,10 @@ comments (`results/onnx_benchmark.json`):
 
 | Where | 500 comments |
 |---|---|
-| Laptop, Intel i5-8250U, 2 threads, in Docker | 27.5 s |
-| `c7i-flex.large`, through the API in Docker | 9.7 s |
-| `c7i-flex.large`, model only, batches of 4 instead of 32 | 6.0 s |
+| Laptop, Intel i5-8250U, 2 threads, in Docker (before the padding fix) | 27.5 s |
+| `c7i-flex.large`, through the API in Docker (before the padding fix) | 9.7 s |
+| **`c7i-flex.large`, through the API in Docker, `ONNX_BATCH_SIZE=32`** | **3.95 s** |
+| `c7i-flex.large`, through the API in Docker, `ONNX_BATCH_SIZE=1` (stable labels) | 5.39 s |
 
 | Type | vCPUs / memory | Notes |
 |---|---|---|

@@ -74,8 +74,7 @@
     "note": "predict() used to sort comments by characters and the tokenizer padded each batch to its longest comment. Sorting by tokens instead cuts the tokens processed for the first 500 validation comments from 26,272 to 15,040 (13,623 real tokens). Laptop, 2 threads, median of 3, old and new run back to back.",
     "laptop_seconds_sorted_by_characters": 26.8,
     "laptop_seconds_sorted_by_tokens": 15.5,
-    "aws_c7i_flex_large_seconds_sorted_by_tokens_batch_32": "TBD: not measured; about 5.2 s if the laptop speed-up carries over",
-    "aws_c7i_flex_large_seconds_batch_1": 7.47
+    "aws_c7i_flex_large_seconds_sorted_by_tokens_batch_32": 3.72
   },
   "batch_dependence": {
     "note": "The 8-bit model quantises activations with one scale per batch, so a comment's label can depend on the other comments in its batch. Validation, all 5,000 comments, sorted by tokens. Batch size 1 gives every comment a fixed label.",
@@ -101,5 +100,20 @@
       "16": 0.9624
     },
     "agreement_old_code_vs_sorted_by_tokens_batch_32": 0.9608
+  },
+  "aws_c7i_flex_large_after_fix": {
+    "note": "Second AWS run, c7i-flex.large (Xeon Platinum 8488C, 2 vCPUs), us-east-1, same 500 validation comments, code at main after the sort-by-tokens fix. Medians of 5 runs after a warm-up.",
+    "model_only_seconds_by_batch_size": {
+      "32": 3.72,
+      "16": 3.57,
+      "8": 3.63,
+      "4": 3.88,
+      "1": 5.62
+    },
+    "api_in_docker_post_predict_seconds": {
+      "ONNX_BATCH_SIZE=32": 3.95,
+      "ONNX_BATCH_SIZE=1": 5.39
+    },
+    "meets_5_second_target": "yes with ONNX_BATCH_SIZE=32 (3.95 s); no with ONNX_BATCH_SIZE=1 (5.39 s)"
   }
 }
