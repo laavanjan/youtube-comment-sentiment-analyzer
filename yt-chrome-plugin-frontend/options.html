@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>YouTube Sentiment Insights: Options</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 520px; margin: 24px; color: #222; }
+    label { display: block; font-weight: bold; margin-top: 16px; }
+    input { width: 100%; padding: 6px; margin-top: 4px; box-sizing: border-box; }
+    .hint { color: #666; font-size: 12px; margin-top: 4px; }
+    button { margin-top: 20px; padding: 6px 16px; }
+    #status { margin-top: 12px; }
+    .error { color: #c92a2a; }
+  </style>
+</head>
+
+<body>
+  <h1>YouTube Sentiment Insights</h1>
+
+  <label for="youtubeApiKey">YouTube Data API key</label>
+  <input id="youtubeApiKey" type="password" autocomplete="off" spellcheck="false">
+  <div class="hint">Create one in the Google Cloud console with the YouTube Data API v3 enabled. It is stored only in this browser.</div>
+
+  <label for="apiUrl">Sentiment API address</label>
+  <input id="apiUrl" type="url" placeholder="http://127.0.0.1:5000">
+  <div class="hint">Where the Flask API runs. Chrome asks for permission the first time you use an address other than localhost.</div>
+
+  <button id="save">Save</button>
+  <div id="status"></div>
+
+  <script src="options.js"></script>
+</body>
+
+</html>
