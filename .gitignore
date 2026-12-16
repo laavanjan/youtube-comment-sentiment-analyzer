@@ -17,6 +17,7 @@ data/*
 /experiment_info.json
 mlruns/
 mlartifacts/
+models/
 *.log
 
 # Editors and OS
