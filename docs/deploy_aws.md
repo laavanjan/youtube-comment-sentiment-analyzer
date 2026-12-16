@@ -31,15 +31,20 @@ aws budgets create-budget --account-id 123456789012 \
 
 ## 2. Choose the server type
 
-The target is 500 comments in under 5 seconds on 2 CPU cores. On a laptop CPU (Intel
-i5-8250U, 2 threads) the 8-bit model took about 23 s for 500 typical comments
-(`results/onnx_benchmark.json`). Server CPUs with int8 instructions (VNNI, AMX) should be faster, but
-**this hasn't been measured yet: TBD**.
+The target is 500 comments in under 5 seconds on 2 CPU cores. Measured with 500 typical
+comments (`results/onnx_benchmark.json`):
+
+| Where | 500 comments |
+|---|---|
+| Laptop, Intel i5-8250U, 2 threads, in Docker | 27.5 s |
+| `c7i-flex.large`, through the API in Docker | 9.7 s |
+| `c7i-flex.large`, model only, batches of 4 instead of 32 | 6.0 s |
 
 | Type | vCPUs / memory | Notes |
 |---|---|---|
-| `c7i.large` | 2 / 4 GB | Recommended to measure first. Intel with VNNI and AMX int8 instructions. |
-| `t3.medium` | 2 / 4 GB | Cheaper, but burstable: long bursts of inference use up CPU credits, then it slows down. Older CPU without VNNI. |
+| `c7i-flex.large` | 2 / 4 GB | Measured above. Intel Sapphire Rapids with AMX and VNNI int8 instructions. Allowed on the AWS Free plan. |
+| `c7i.large` | 2 / 4 GB | Same CPU without the "flex" CPU sharing. Not allowed on the Free plan. |
+| `t3.medium` | 2 / 4 GB | Burstable and an older CPU without VNNI: expect it to be much slower. |
 
 On Intel instances, 2 vCPUs are 1 physical core with 2 threads.
 

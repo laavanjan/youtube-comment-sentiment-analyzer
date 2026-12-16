@@ -52,5 +52,22 @@
       31.2
     ],
     "median_seconds": 27.5
+  },
+  "aws_c7i_flex_large": {
+    "note": "AWS c7i-flex.large, us-east-1, 2026-12-16. c7i.large was refused because the account is on the AWS Free plan. Intel Xeon Platinum 8488C with AMX and AVX-512 VNNI; 2 vCPUs = 1 physical core with 2 threads; 4 GB. Same Docker image as main, same 500 validation comments as the laptop runs. Medians of 5 runs (3 for batch sizes) after a warm-up.",
+    "api_in_container_post_predict_seconds": 9.67,
+    "direct_2_threads_batch_32_seconds": 8.94,
+    "direct_1_thread_batch_32_seconds": 9.69,
+    "direct_2_threads_500_x_nice_video_seconds": 0.66,
+    "direct_2_threads_by_batch_size_seconds": {
+      "1": 7.47,
+      "2": 6.23,
+      "4": 5.95,
+      "8": 6.33,
+      "16": 7.37,
+      "32": 8.9,
+      "64": 10.53
+    },
+    "accuracy_at_smaller_batch_sizes": "TBD: dynamic int8 quantisation scales each batch, so labels may change slightly; check on validation before changing BATCH_SIZE"
   }
 }
