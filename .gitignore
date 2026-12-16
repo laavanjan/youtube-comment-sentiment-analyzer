@@ -12,6 +12,7 @@ venv/
 # Data and pipeline outputs (data/raw is kept in Git on purpose)
 data/*
 !data/raw/
+!data/human_test/
 !data/.gitignore
 /experiment_info.json
 mlruns/
