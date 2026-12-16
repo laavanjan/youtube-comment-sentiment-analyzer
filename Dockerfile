@@ -1,9 +1,10 @@
 # The Flask API with the fine-tuned 8-bit ONNX model. No PyTorch.
 #
-#   docker build --build-arg HF_MODEL_REPO=owner/name --build-arg HF_MODEL_REVISION=<commit> -t yt-sentiment-api .
+#   docker build -t yt-sentiment-api .
 #   docker run --rm -p 5000:5000 yt-sentiment-api
 #
-# Without HF_MODEL_REPO the model isn't downloaded at build time; mount it instead:
+# The model is downloaded from Hugging Face at build time and its SHA-256 checked. To skip the
+# download (--build-arg DOWNLOAD_MODEL=0), mount the model instead:
 #   docker run --rm -p 5000:5000 -v "$PWD/models/onnx:/app/models/onnx:ro" yt-sentiment-api
 FROM python:3.11-slim
 
@@ -30,11 +31,8 @@ COPY flask_api/ flask_api/
 COPY scripts/__init__.py scripts/download_model.py scripts/
 COPY lgbm_model.pkl tfidf_vectorizer.pkl ./
 
-ARG HF_MODEL_REPO=
-ARG HF_MODEL_REVISION=main
-RUN if [ -n "$HF_MODEL_REPO" ]; then \
-        HF_MODEL_REPO="$HF_MODEL_REPO" HF_MODEL_REVISION="$HF_MODEL_REVISION" python -m scripts.download_model; \
-    fi
+ARG DOWNLOAD_MODEL=1
+RUN if [ "$DOWNLOAD_MODEL" = "1" ]; then python -m scripts.download_model; fi
 
 RUN useradd --create-home --uid 1000 app
 USER app

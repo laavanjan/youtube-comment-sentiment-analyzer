@@ -8,7 +8,8 @@ delete everything when you're done (the last section).
 
 - Don't use the AWS root user. Create an IAM Identity Center user (or an IAM user) with
   admin rights for this, sign in as that user, and use it for the console and the CLI.
-- The model must be on Hugging Face (`HF_MODEL_REPO`, pinned to a commit in `HF_MODEL_REVISION`).
+- The model is on Hugging Face at `Laavanjan/youtube-comment-sentiment-roberta-onnx`, pinned to one
+  commit in `scripts/download_model.py`.
 - For HTTPS you need a domain name, or a free subdomain from a dynamic-DNS service, that
   you can point at the server. Browsers won't trust a certificate for a bare IP address here.
 - Check prices on the [EC2 pricing page](https://aws.amazon.com/ec2/pricing/on-demand/) for your
@@ -66,10 +67,7 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker ec2-user && exit   # log in again so the group applies
 
 git clone https://github.com/<you>/<repo>.git && cd <repo>
-docker build \
-  --build-arg HF_MODEL_REPO=<owner/name> \
-  --build-arg HF_MODEL_REVISION=<commit> \
-  -t yt-sentiment-api .
+docker build -t yt-sentiment-api .
 ```
 
 The build fails if the downloaded model's SHA-256 doesn't match `scripts/download_model.py`.
@@ -131,7 +129,7 @@ Check `https://api.example.com/health` in the browser, then set the extension's 
 
 ```bash
 cd <repo> && git pull
-docker build --build-arg HF_MODEL_REPO=... --build-arg HF_MODEL_REVISION=... -t yt-sentiment-api .
+docker build -t yt-sentiment-api .
 docker rm -f api && docker run -d --name api ...   # same command as step 5
 ```
 

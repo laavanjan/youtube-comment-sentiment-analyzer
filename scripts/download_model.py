@@ -20,8 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-HF_MODEL_REPO = os.environ.get("HF_MODEL_REPO", "")  # TBD: set once the model is uploaded
-HF_MODEL_REVISION = os.environ.get("HF_MODEL_REVISION", "main")
+HF_MODEL_REPO = os.environ.get("HF_MODEL_REPO", "Laavanjan/youtube-comment-sentiment-roberta-onnx")
+HF_MODEL_REVISION = os.environ.get("HF_MODEL_REVISION", "9f286343eb2f35fc8b74eddec14fc58fa256da8e")
 ONNX_MODEL_DIR = ROOT / os.environ.get("ONNX_MODEL_DIR", "models/onnx")
 
 # The files the Phase 3 comparison scored (results/comparison.json).
