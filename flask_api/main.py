@@ -51,6 +51,7 @@ MLFLOW_MODEL_VERSION = os.environ.get("MLFLOW_MODEL_VERSION", "1")
 SENTIMENT_BACKEND = os.environ.get("SENTIMENT_BACKEND", "lightgbm").strip().lower()
 ONNX_MODEL_DIR = ROOT / os.environ.get("ONNX_MODEL_DIR", "models/onnx")
 ONNX_THREADS = int(os.environ.get("ONNX_THREADS", "0"))
+ONNX_BATCH_SIZE = int(os.environ.get("ONNX_BATCH_SIZE", "32"))
 
 logger = logging.getLogger("flask_api")
 
@@ -88,7 +89,7 @@ def load_sentiment_model():
     if SENTIMENT_BACKEND == "onnx":
         from src.onnx_sentiment import OnnxSentimentModel
 
-        model = OnnxSentimentModel(ONNX_MODEL_DIR, threads=ONNX_THREADS)
+        model = OnnxSentimentModel(ONNX_MODEL_DIR, threads=ONNX_THREADS, batch_size=ONNX_BATCH_SIZE)
         model.info["backend"] = "onnx"
         return model
     raise ValueError(f"SENTIMENT_BACKEND must be 'lightgbm' or 'onnx', not '{SENTIMENT_BACKEND}'.")

@@ -53,12 +53,30 @@ def test_emoji_empty_and_very_long_comments(model):
 
 
 @needs_model
-def test_reproduces_the_phase_3_predictions(model):
-    """Same 500 hand-labelled comments as results/comparison.json, scored with the
-    transformers tokenizer there; this backend must give the same labels."""
+def test_close_to_the_phase_3_predictions(model):
+    """Same 500 comments as results/comparison.json. Batches are now sorted by tokens, not
+    characters, which regroups comments; the 8-bit model's per-batch scale then changes a few
+    labels (see OnnxSentimentModel.predict), so require near-identical rather than identical."""
     test = pd.read_csv(ROOT / "data" / "human_test" / "human_test.csv", keep_default_na=False)
     expected = pd.read_csv(ROOT / "results" / "comparison_predictions.csv")["finetuned_int8_onnx"] - 1
-    assert model.predict(test["text"].tolist()) == expected.tolist()
+    agreement = (pd.Series(model.predict(test["text"].tolist())) == expected).mean()
+    assert agreement >= 0.95
+
+
+@needs_model
+def test_batch_size_one_labels_do_not_depend_on_other_comments():
+    from src.onnx_sentiment import OnnxSentimentModel
+    single = OnnxSentimentModel(MODEL_DIR, threads=2, batch_size=1)
+    comments = ["not bad at all honestly", "meh", "this changed my life 😭🙏", "worst. video. ever.", "first"]
+    alone = [single.predict([c])[0] for c in comments]
+    assert single.predict(comments) == alone
+    assert single.predict(comments[::-1] + ["filler comment"] * 7)[:5] == alone[::-1]
+
+
+def test_batch_size_must_be_positive():
+    from src.onnx_sentiment import OnnxSentimentModel
+    with pytest.raises(ValueError):
+        OnnxSentimentModel(MODEL_DIR, batch_size=0)
 
 
 @needs_model

@@ -69,5 +69,37 @@
       "64": 10.53
     },
     "accuracy_at_smaller_batch_sizes": "TBD: dynamic int8 quantisation scales each batch, so labels may change slightly; check on validation before changing BATCH_SIZE"
+  },
+  "sort_by_tokens_fix": {
+    "note": "predict() used to sort comments by characters and the tokenizer padded each batch to its longest comment. Sorting by tokens instead cuts the tokens processed for the first 500 validation comments from 26,272 to 15,040 (13,623 real tokens). Laptop, 2 threads, median of 3, old and new run back to back.",
+    "laptop_seconds_sorted_by_characters": 26.8,
+    "laptop_seconds_sorted_by_tokens": 15.5,
+    "aws_c7i_flex_large_seconds_sorted_by_tokens_batch_32": "TBD: not measured; about 5.2 s if the laptop speed-up carries over",
+    "aws_c7i_flex_large_seconds_batch_1": 7.47
+  },
+  "batch_dependence": {
+    "note": "The 8-bit model quantises activations with one scale per batch, so a comment's label can depend on the other comments in its batch. Validation, all 5,000 comments, sorted by tokens. Batch size 1 gives every comment a fixed label.",
+    "val_macro_f1_by_batch_size": {
+      "1": 0.7615,
+      "4": 0.758,
+      "8": 0.7616,
+      "16": 0.7575,
+      "32": 0.7545
+    },
+    "val_negative_recall_by_batch_size": {
+      "1": 0.8026,
+      "4": 0.8012,
+      "8": 0.8012,
+      "16": 0.7947,
+      "32": 0.7925
+    },
+    "old_code_val_macro_f1": 0.7613,
+    "old_code_val_negative_recall": 0.7968,
+    "agreement_with_batch_1": {
+      "4": 0.9624,
+      "8": 0.9638,
+      "16": 0.9624
+    },
+    "agreement_old_code_vs_sorted_by_tokens_batch_32": 0.9608
   }
 }
