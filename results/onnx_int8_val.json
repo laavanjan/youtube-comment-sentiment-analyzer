@@ -1,0 +1,50 @@
+{
+  "split": "validation (NOT the human-labelled test set)",
+  "int8": {
+    "accuracy": 0.765,
+    "macro_f1": 0.7634023549532344,
+    "recall_negative": 0.8004322766570605,
+    "recall_neutral": 0.7237536656891496,
+    "recall_positive": 0.7760880964866282,
+    "confusion_matrix": {
+      "rows_true_cols_pred": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "matrix": [
+        [
+          1111,
+          199,
+          78
+        ],
+        [
+          263,
+          1234,
+          208
+        ],
+        [
+          181,
+          246,
+          1480
+        ]
+      ]
+    },
+    "n": 5000
+  },
+  "finetuned_pytorch_macro_f1": 0.7616004712277843,
+  "macro_f1_drop": -0.0018,
+  "agreement_with_pytorch": 0.947,
+  "file_size_mb": 125.4,
+  "sha256": "41974efa81aa0cb9a0e24e272454147b2156e0b324bf9f10d274b4128a33cd1a",
+  "seconds_for_500_comments_colab_cpu": {
+    "median": 39.43,
+    "cpu_count": 2,
+    "note": "Colab CPU, rough guide only"
+  },
+  "versions": {
+    "onnxruntime": "1.32.0",
+    "onnx": "1.23.2",
+    "torch": "2.14.1+cu130"
+  }
+}

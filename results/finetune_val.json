@@ -1,0 +1,89 @@
+{
+  "split": "validation (NOT the human-labelled test set)",
+  "dataset": "AmaanP314/youtube-comment-sentiment",
+  "dataset_revision": "b054fa954ad38b02054aa43be94cdcd3a425b1ea",
+  "base_model": "cardiffnlp/twitter-roberta-base-sentiment-latest",
+  "config": {
+    "max_length": 128,
+    "batch_size": 32,
+    "learning_rate": 2e-05,
+    "max_epochs": 3,
+    "early_stopping_patience": 1,
+    "weight_decay": 0.01,
+    "warmup_steps": 500,
+    "label_smoothing": 0.1,
+    "fp16": true
+  },
+  "seed": 42,
+  "gpu": "Tesla T4",
+  "versions": {
+    "torch": "2.14.1+cu130",
+    "transformers": "4.57.6",
+    "pandas": "2.2.3"
+  },
+  "cardiff_base": {
+    "accuracy": 0.6984,
+    "macro_f1": 0.6966069533515223,
+    "recall_negative": 0.7550432276657061,
+    "recall_neutral": 0.6263929618768328,
+    "recall_positive": 0.7215521761929733,
+    "confusion_matrix": {
+      "rows_true_cols_pred": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "matrix": [
+        [
+          1048,
+          280,
+          60
+        ],
+        [
+          348,
+          1068,
+          289
+        ],
+        [
+          234,
+          297,
+          1376
+        ]
+      ]
+    },
+    "n": 5000,
+    "split": "validation"
+  },
+  "finetuned": {
+    "accuracy": 0.7636,
+    "macro_f1": 0.7616004712277843,
+    "recall_negative": 0.8076368876080692,
+    "recall_neutral": 0.7049853372434017,
+    "recall_positive": 0.7839538542212899,
+    "confusion_matrix": {
+      "rows_true_cols_pred": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "matrix": [
+        [
+          1121,
+          189,
+          78
+        ],
+        [
+          283,
+          1202,
+          220
+        ],
+        [
+          181,
+          231,
+          1495
+        ]
+      ]
+    },
+    "n": 5000
+  }
+}
