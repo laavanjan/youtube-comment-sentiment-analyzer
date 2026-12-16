@@ -18,7 +18,7 @@ def main():
     interim.mkdir(parents=True, exist_ok=True)
     for name in ("train", "test"):
         df = normalize_text(pd.read_csv(raw / f"{name}.csv"))
-        df.to_csv(interim / f"{name}_processed.csv", index=False)
+        df.to_csv(interim / f"{name}_processed.csv", index=False, lineterminator="\n")
         logger.info("Cleaned %d %s rows", len(df), name)
 
 
