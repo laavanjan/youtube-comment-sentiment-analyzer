@@ -1,0 +1,72 @@
+{
+  "dataset": "AmaanP314/youtube-comment-sentiment",
+  "revision": "b054fa954ad38b02054aa43be94cdcd3a425b1ea",
+  "rows_raw": 1032225,
+  "rows_after_dropping_aug": 881180,
+  "rows_after_dropping_empty": 880734,
+  "rows_after_dedup": 841176,
+  "rows_per_split_before_language_filter": {
+    "train": 678026,
+    "val": 85958,
+    "test": 77192
+  },
+  "videos_per_split": {
+    "test": 425,
+    "train": 3679,
+    "val": 459
+  },
+  "rows_dropped_as_not_english": {
+    "train": 25250,
+    "val": 3588,
+    "test": 2707
+  },
+  "pool_class_counts": {
+    "train": {
+      "Positive": 253494,
+      "Neutral": 217828,
+      "Negative": 181454
+    },
+    "val": {
+      "Positive": 31531,
+      "Neutral": 27849,
+      "Negative": 22990
+    },
+    "test": {
+      "Positive": 28531,
+      "Neutral": 24626,
+      "Negative": 21328
+    }
+  },
+  "rows": {
+    "train": 60000,
+    "val": 5000,
+    "test": 5000
+  },
+  "videos": {
+    "train": 3618,
+    "val": 453,
+    "test": 418
+  },
+  "class_counts": {
+    "train": {
+      "negative": 20000,
+      "neutral": 20000,
+      "positive": 20000
+    },
+    "val": {
+      "negative": 1388,
+      "neutral": 1705,
+      "positive": 1907
+    },
+    "test": {
+      "negative": 1442,
+      "neutral": 1631,
+      "positive": 1927
+    }
+  },
+  "human_test_dataset_label_counts": {
+    "negative": 167,
+    "neutral": 167,
+    "positive": 166
+  }
+}
