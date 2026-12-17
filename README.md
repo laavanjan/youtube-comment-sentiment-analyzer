@@ -1,318 +1,141 @@
+# YouTube Comment Sentiment Analyzer
 
-
-# YouTube Comment Sentiment Analysis: Project Overview
-
-This project analyzes YouTube (and Reddit) comments for sentiment classification using natural language processing (NLP) and machine learning techniques. The workflow includes Jupyter notebooks for data science, a Flask API for model serving, and a Chrome extension frontend.
-
----
+A browser extension that reads the latest 500 comments on a YouTube video and shows how positive, neutral and negative they are, using a RoBERTa model fine-tuned on YouTube comments and served from a small Flask API.
 
 ## Demo
 
-Below are screenshots of the Chrome extension and API in action:
+> Demo GIF: TBD (being recorded).
 
-<div align="center">
-<img src="img (5).png" alt="Main Demo" width="500" style="margin:12px 0;">
-  <br>
-  <img src="img (1).png" alt="Demo 1" width="220" style="margin:8px;">
-  <img src="img (2).png" alt="Demo 2" width="220" style="margin:8px;">
-  <img src="img (3).png" alt="Demo 3" width="220" style="margin:8px;">
-  <img src="img (4).png" alt="Demo 4" width="220" style="margin:8px;">
-  <br>
-  <img src="img (6).png" alt="Demo 6" width="220" style="margin:8px;">
-</div>
+## Results
 
-### Video Demo
+Four models were scored once on **500 YouTube comments labelled by hand by the author**. The comments come from videos that no model was trained on (`results/comparison.md`). Square brackets are 95% bootstrap confidence intervals. With 500 comments they're wide, so gaps of a few points may be chance.
 
-<div align="center">
-  <video src="screenRec.mp4" controls width="480" style="margin:16px 0;">
-    Your browser does not support the video tag.
-  </video>
-</div>
+| Model | Macro F1 | Accuracy | Negative recall | Size |
+|---|---|---|---|---|
+| LightGBM + TF-IDF, trained on Reddit (the original app) | 0.450 [0.404–0.493] | 0.460 | 0.246 | 3.9 MB |
+| Cardiff RoBERTa, not fine-tuned | 0.785 [0.748–0.819] | 0.784 | 0.791 | 499 MB |
+| Fine-tuned RoBERTa | 0.776 [0.739–0.810] | 0.780 | 0.845 | 499 MB |
+| **Fine-tuned RoBERTa, 8-bit ONNX (served)** | **0.771 [0.733–0.807]** | **0.774** | **0.824** | **125 MB** |
 
----
+- **The original LightGBM model doesn't transfer from Reddit to YouTube.** Every RoBERTa model beats it by more than 0.26 macro F1, even at the low end of the intervals.
+- **Fine-tuning made no clear difference to macro F1** on the hand labels (−0.009, interval −0.044 to +0.026), **but caught more negative comments** (+0.054 recall, interval 0.000 to +0.107) (`results/comparison_extra.json`).
+- **The 8-bit model is within 0.005 macro F1 of the full-size model** and agrees with it on 96.4% of comments, at a quarter of the size.
+- About half the best model's mistakes are on comments where the hand label and the dataset's label disagree. The rest are mostly sarcasm, jokes and implied negativity (`results/error_patterns.md`).
+
+**Speed** (`results/onnx_benchmark.json`): 500 typical comments take **3.95 s** through the API in Docker on an AWS `c7i-flex.large` (2 vCPUs, 4 GB). On an older laptop CPU (Intel i5-8250U, 2 threads) they take about 15 s.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        EXT["Extension popup<br/>(yt-chrome-plugin-frontend)"]
+    end
+    YTAPI["YouTube Data API v3"]
+    subgraph Server["Flask API (flask_api/main.py)"]
+        API["/predict_with_timestamps<br/>/generate_chart<br/>/generate_wordcloud<br/>/generate_trend_graph"]
+        SWITCH{"SENTIMENT_BACKEND"}
+        ONNX["Fine-tuned RoBERTa<br/>8-bit ONNX, CPU"]
+        LGBM["LightGBM + TF-IDF"]
+    end
+    HF[("Hugging Face<br/>model repo")]
+
+    EXT -- "latest 500 comments<br/>(your API key)" --> YTAPI
+    EXT -- "comments + timestamps" --> API
+    API -- "labels, PNG charts" --> EXT
+    API --> SWITCH
+    SWITCH -- "onnx" --> ONNX
+    SWITCH -- "lightgbm" --> LGBM
+    HF -. "download + SHA-256 check" .-> ONNX
+```
+
+The extension fetches the comments itself with your YouTube API key, so the key never reaches the server. The API labels them in batches of 32, sorted by length, and draws the charts. Labels are −1 (negative), 0 (neutral) and 1 (positive).
 
 ## Quick start
 
-You need Python 3.11 and Google Chrome. Run these from the repo root.
+You need Git, plus either Docker or Python 3.11. You also need Chrome or Edge, and a YouTube Data API v3 key (step 3).
+
+### 1. Get the code
+
+```bash
+git clone https://github.com/laavanjan/youtube-comment-sentiment-analyzer.git
+cd youtube-comment-sentiment-analyzer
+```
+
+### 2. Start the API
+
+**With Docker** (downloads the model and checks its hash while building):
+
+```bash
+docker build -t yt-sentiment-api .
+docker run --rm -p 127.0.0.1:5000:5000 yt-sentiment-api
+```
+
+**Or with Python 3.11:**
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
+# Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
 pip install -r requirements-api.txt
 python -m nltk.downloader stopwords wordnet
-python -m flask_api.main
+python -m scripts.download_model
 ```
 
-The API now runs at http://127.0.0.1:5000. Open http://127.0.0.1:5000/health to check it. It uses the model files in the repo, so no MLflow server is needed. Settings are in `.env.example`: copy it to `.env` to change them. On Linux or macOS you can run it with Gunicorn instead: `gunicorn -w 2 -b 127.0.0.1:5000 flask_api.main:app`.
-
-To use the Chrome extension:
-
-1. Create a YouTube Data API key in the Google Cloud console, with the YouTube Data API v3 enabled.
-2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.
-3. Open the extension's **Options**, paste the key and save.
-4. Open a YouTube video and click the extension.
-
-To rerun the training pipeline and the tests:
+Then start it with the RoBERTa model:
 
 ```bash
-pip install -r requirements-train.txt
-dvc repro           # set MLFLOW_TRACKING_URI first to log to an MLflow server
-pytest
+# macOS/Linux
+SENTIMENT_BACKEND=onnx python -m flask_api.main
 ```
 
----
+```powershell
+# Windows PowerShell
+$env:SENTIMENT_BACKEND="onnx"; python -m flask_api.main
+```
 
-## API & Frontend Components
+Open http://127.0.0.1:5000/health. It should show `"backend": "onnx"`. Without `SENTIMENT_BACKEND=onnx`, the API uses the original LightGBM model, which needs no download. Other settings are in `.env.example`; copy it to `.env` to change them.
 
-### Flask API (`flask_api/main.py`)
-- Provides REST endpoints for sentiment prediction.
-- Loads the local LightGBM model and TF-IDF vectorizer, or the model from the MLflow Model Registry when `MLFLOW_TRACKING_URI` is set.
-- Endpoints:
-  - `/predict` (POST): Predicts sentiment for a list of comments.
-  - `/predict_with_timestamps` (POST): Predicts sentiment for comments with timestamps.
-  - `/generate_chart` (POST): Generates charts (details in code).
-- Example request to `/predict`:
-  ```json
-  {
-    "comments": ["This video is awesome"]
-  }
-  ```
-- Returns: List of comments with predicted sentiment.
+### 3. Load the extension
 
-### Chrome Extension Frontend (`yt-chrome-plugin-frontend/`)
-- Contains `manifest.json`, `popup.html`, `popup.js`, `render.js` and an options page for the YouTube API key and API address.
-- Allows users to interact with the Flask API directly from YouTube.
-- UI is now a modern, light theme with color-coded sentiment cards (green for Positive, yellow for Neutral, red for Negative).
-- Comments are displayed in clean, minimalist cards with timestamps and sentiment labels.
-- Metrics and charts are shown in a visually appealing layout.
-- `host_permissions` cover the YouTube API and a local API on `localhost` or `127.0.0.1`. Chrome asks for permission when you set any other API address.
-- See the folder for implementation details and customization options.
----
----
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, enable the **YouTube Data API v3**, and create an API key (APIs & Services → Credentials). Restricting the key to that API is safer.
+2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.
+3. Open the extension's **Details → Extension options**, paste the API key and save. The API address defaults to `http://127.0.0.1:5000`.
+4. Open a YouTube video and click the extension's icon.
 
-## Data & Model Artifacts
-- All processed data is in the `data/` folder (raw and interim CSVs).
-- Model artifacts: `lgbm_model.pkl`, `tfidf_vectorizer.pkl`.
-- Pipeline: `dvc.yaml`, `dvc.lock`. Test metrics: `results/lightgbm_reddit.json`.
----
+### Tests and the training pipeline
 
-## Project Structure
+```bash
+pip install -r requirements-train.txt   # on Linux, install CPU-only PyTorch first (see the file)
+pytest                                   # also runs the extension's JavaScript tests (needs Node.js)
+dvc repro                                # rebuilds the LightGBM model
+```
 
-- `src/`: Data ingestion, preprocessing, model building, evaluation, and registration scripts.
-- `notebooks/`: Jupyter notebooks for EDA, experiments, and model development.
-- `flask_api/`: Flask REST API for serving predictions.
-- `yt-chrome-plugin-frontend/`: Chrome extension for user interaction.
-- `data/`: Raw and processed datasets.
-- `requirements-api.txt`: packages for the API. `requirements-train.txt`: packages for the pipeline and tests.
-- `results/`: metrics saved by the pipeline.
-- `tests/`: pytest tests (they also run the extension's JavaScript tests).
+Deploying on one EC2 server, with HTTPS, a budget alert and clean-up steps, is described in [docs/deploy_aws.md](docs/deploy_aws.md).
 
-## 1. 1_Preprocessing_&_EDA.ipynb
+## How the model was built
 
-**Purpose:**
-- Data cleaning and preprocessing
-- Exploratory Data Analysis (EDA)
+1. **Data.** The [YouTube comment dataset](https://huggingface.co/datasets/AmaanP314/youtube-comment-sentiment) has 1,032,225 comments. Removing the dataset's synthetic `_aug` rows, empty comments and duplicates leaves 841,176. The comments are split **by video**, using a hash of the video ID, so no video appears in two splits. Non-English comments are dropped with py3langid. Then the script samples 60,000 balanced training comments from 3,618 videos, 5,000 validation comments from 453 videos, and 5,000 test comments from 418 videos (`results/data_report.json`, `src/youtube_data.py`).
+2. **Hand-labelled test set.** The author labelled 500 test comments by hand, following [docs/labelling_guide.md](docs/labelling_guide.md). The author's labels agree with the dataset's labels on 74.8% of comments (Cohen's kappa 0.622; `results/human_labels_check.json`). These comments were used once, at the end, to score the four models.
+3. **Fine-tuning.** `cardiffnlp/twitter-roberta-base-sentiment-latest` was fine-tuned for up to 3 epochs on a Colab T4 GPU (learning rate 2e-5, batch 32, label smoothing 0.1). Settings were chosen on the validation split, where the best epoch (2) scored 0.762 macro F1, against 0.697 before fine-tuning (`results/finetune_val.json`, [notebooks/9_finetune_roberta.ipynb](notebooks/9_finetune_roberta.ipynb)).
+4. **Export.** The model was exported to ONNX and dynamically quantised to 8 bits: 125 MB, with validation macro F1 0.763 (`results/onnx_int8_val.json`). It's published on [Hugging Face](https://huggingface.co/Laavanjan/youtube-comment-sentiment-roberta-onnx), and `scripts/download_model.py` checks its SHA-256.
+5. **Serving.** The API runs the model with ONNX Runtime on the CPU, with no PyTorch. Sorting batches by token count, rather than by characters, halved the padding: 15,040 tokens processed instead of 26,272 for 500 comments. That brought the AWS time from 9.7 s to 3.95 s.
 
-**Key Steps:**
-- Loads the Reddit comments dataset from a public URL.
-- Cleans the data by removing nulls, duplicates, and empty comments.
-- Standardizes text (lowercasing, removing whitespace, newlines, and non-English characters).
-- Adds features: word count, character count, stop word count, punctuation count.
-- Visualizes data distributions (class balance, word/stopword distributions, boxplots, KDE plots).
-- Extracts and visualizes most common words, bigrams, and trigrams.
-- Removes stopwords (with some exceptions for sentiment), and applies lemmatization.
-- Generates word clouds and stacked bar plots for word frequencies by sentiment category.
+The original Reddit experiments (notebooks 1–8) that led to the LightGBM model are described in [docs/experiments.md](docs/experiments.md). That model scores 0.766 macro F1 on its own Reddit test set (`results/lightgbm_reddit.json`).
 
-**Outcome:**
-- Provides a clean, feature-rich dataset ready for modeling.
-- Offers insights into comment length, vocabulary, and class imbalance.
+## Limitations
 
-## 2. 2_experiment_1_baseline_model.ipynb
+- **English only.** Non-English and mixed-language comments that get past the language filter are often misread.
+- **The training labels were partly written by AI.** The dataset was labelled with AI models such as Gemini, plus manual validation. Fine-tuning taught the model that labelling style: on the 500 test comments, its macro F1 against the dataset's labels rose from 0.705 to 0.755, but against the hand labels it didn't rise (0.785 to 0.776).
+- **Sarcasm is hard.** Jokes, irony and political jabs are often misread (`results/error_patterns.md`).
+- **The score measures the mood of the comments, not whether people liked the video.** A video about a sad event can be well liked but get mostly negative comments.
+- **Only the latest 500 top-level comments are read.** Replies aren't included.
+- **Batch effects.** The 8-bit model sets its rounding scale per batch, so about 4% of labels can change depending on which comments share a batch. Validation macro F1 moves between 0.754 and 0.762. The test-set numbers above were measured with the earlier batching. Setting `ONNX_BATCH_SIZE=1` gives every comment a fixed label, but takes 5.4 s for 500 comments on the AWS server.
+- **500 test comments is a small test set.** Differences under about 0.04 macro F1 can't be told apart from chance.
 
-**Purpose:**
-- Build and evaluate a baseline sentiment classification model.
-- Track experiments using MLflow.
+## Licence and credits
 
-**Key Steps:**
-- Installs and configures MLflow for experiment tracking (with remote tracking URI).
-- Loads and preprocesses the dataset (mirroring steps from the first notebook).
-- Vectorizes comments using Bag of Words (CountVectorizer).
-- Splits data into training and test sets.
-- Trains a Random Forest classifier as a baseline model.
-- Logs parameters, metrics, and artifacts (plots, datasets, models) to MLflow.
-- Evaluates model performance (accuracy, classification report, confusion matrix).
-- Saves the processed dataset for future use.
+Licence: TBD.
 
-**Outcome:**
-- Establishes a baseline for sentiment classification.
-- Provides experiment tracking and reproducibility via MLflow.
-
----
-
-
-## 3. 3_experiment_2_bow_vs_tfidf.ipynb
-
-**Purpose:**
-- Compare the performance of Bag of Words (BoW) and TF-IDF vectorization techniques for sentiment classification.
-- Evaluate the impact of different n-gram ranges (unigrams, bigrams, trigrams) on model performance.
-- Track all experiments using MLflow.
-
-**Key Steps:**
-- Loads the preprocessed dataset.
-- Configures MLflow for experiment tracking.
-- Defines a reusable experiment function to:
-  - Vectorize text using either BoW or TF-IDF with specified n-gram ranges and feature limits.
-  - Split data into training and test sets.
-  - Train a Random Forest classifier.
-  - Log parameters, metrics (accuracy, classification report), confusion matrix plots, and models to MLflow.
-- Runs experiments for both BoW and TF-IDF with n-gram ranges of (1,1), (1,2), and (1,3).
-- Compares results to determine which vectorization method and n-gram configuration performs best.
-
-**Outcome:**
-- Provides a systematic comparison of feature engineering strategies for text classification.
-- Helps identify the optimal vectorization approach for sentiment analysis on this dataset.
-
----
-
-
-## 4. 4_experiment_3_tfidf_(1,3)_max_features.ipynb
-
-**Purpose:**
-- Investigate the effect of varying the `max_features` parameter in TF-IDF vectorization (with trigrams) on sentiment classification performance.
-- Identify the optimal number of features for the best model accuracy.
-- Track all experiments using MLflow.
-
-**Key Steps:**
-- Loads the preprocessed dataset.
-- Configures MLflow for experiment tracking.
-- Defines an experiment function to:
-  - Vectorize text using TF-IDF with ngram_range=(1,3) and different max_features values.
-  - Split data into training and test sets.
-  - Train a Random Forest classifier.
-  - Log parameters, metrics (accuracy, classification report), confusion matrix plots, and models to MLflow.
-- Iterates over a range of max_features values (e.g., 1000 to 10000) to compare results.
-- Analyzes how feature dimensionality impacts model performance.
-
-**Outcome:**
-- Provides insight into the trade-off between feature size and classification accuracy.
-- Helps select the best max_features value for TF-IDF-based sentiment models.
-
----
-
-
-## 5. 5_experiment_4_handling_imbalanced_data.ipynb
-
-**Purpose:**
-- Address class imbalance in the sentiment dataset using various resampling and class weighting techniques.
-- Evaluate the impact of different imbalance handling methods on model performance.
-- Track all experiments using MLflow.
-
-**Key Steps:**
-- Loads the preprocessed dataset.
-- Configures MLflow for experiment tracking.
-- Defines an experiment function to:
-  - Vectorize text using TF-IDF with ngram_range=(1,3) and a fixed max_features value.
-  - Split data into training and test sets.
-  - Apply different imbalance handling strategies to the training set:
-    - Class weighting in Random Forest
-    - SMOTE (oversampling)
-    - ADASYN (oversampling)
-    - Random undersampling
-    - SMOTEENN (combined over- and under-sampling)
-  - Train a Random Forest classifier.
-  - Log parameters, metrics (accuracy, classification report), confusion matrix plots, and models to MLflow.
-- Compares the results of each imbalance handling method.
-
-**Outcome:**
-- Provides insight into the effectiveness of different strategies for handling imbalanced data in sentiment classification.
-- Helps select the best approach for improving model performance on minority classes.
-
----
-
-
-## 6. 6_experiment_5_xgboost_with_hpt.ipynb
-
-**Purpose:**
-- Compare multiple machine learning algorithms for sentiment classification, including XGBoost, Logistic Regression, SVM, LightGBM, KNN, Naive Bayes, and Random Forest.
-- Use Optuna for hyperparameter tuning of XGBoost to optimize model performance.
-- Address class imbalance using SMOTE.
-- Track all experiments using MLflow.
-
-**Key Steps:**
-- Loads the preprocessed dataset.
-- Remaps class labels for compatibility with XGBoost.
-- Splits data into training and test sets.
-- Vectorizes text using TF-IDF with trigrams and a fixed max_features value.
-- Applies SMOTE to balance the training data.
-- Defines a logging function to record model parameters, metrics, and artifacts in MLflow.
-- Compares several algorithms by training and evaluating each, logging results to MLflow.
-- Uses Optuna to tune XGBoost hyperparameters (n_estimators, learning_rate, max_depth), selects the best model, and logs it.
-
-**Outcome:**
-- Provides a comprehensive comparison of popular ML algorithms for sentiment analysis.
-- Identifies the best-performing model and hyperparameters for the task.
-- Demonstrates the use of automated hyperparameter optimization and experiment tracking.
-
----
-
-
-## 7. 7_experiment_6_lightgbm_detailed_hpt.ipynb
-
-**Purpose:**
-- Perform detailed hyperparameter tuning for LightGBM using Optuna to maximize sentiment classification performance.
-- Address class imbalance using SMOTE.
-- Track all experiments and hyperparameter trials using MLflow.
-
-**Key Steps:**
-- Loads the preprocessed dataset and remaps class labels for compatibility.
-- Vectorizes text using TF-IDF with trigrams and a fixed max_features value.
-- Applies SMOTE to balance the dataset.
-- Splits the data into training and test sets after resampling.
-- Defines a logging function to record model parameters, metrics, and artifacts in MLflow for each Optuna trial.
-- Uses Optuna to search a wide hyperparameter space for LightGBM (n_estimators, learning_rate, max_depth, num_leaves, min_child_samples, colsample_bytree, subsample, reg_alpha, reg_lambda).
-- Logs each trial and the best model to MLflow, and visualizes parameter importance and optimization history.
-
-**Outcome:**
-- Identifies the best hyperparameters for LightGBM on this sentiment analysis task.
-- Demonstrates advanced experiment tracking and hyperparameter optimization workflows.
-
----
-
-
-## 8. 8_stacking.ipynb
-
-**Purpose:**
-- Implement a stacking ensemble model for sentiment classification using LightGBM and Logistic Regression as base learners, and KNN as the meta-learner.
-- Compare the performance of the stacking model with individual models.
-
-**Key Steps:**
-- Loads the preprocessed dataset and drops rows with missing values.
-- Vectorizes text using TF-IDF with trigrams and a fixed max_features value.
-- Splits the data into training and test sets.
-- Defines LightGBM and Logistic Regression as base models, and KNN as the meta-learner.
-- Constructs a StackingClassifier with 5-fold cross-validation.
-- Trains the stacking model and evaluates its performance on the test set.
-- Compares the stacking model's results to those of the LightGBM model alone.
-
-**Outcome:**
-- Demonstrates the use of ensemble learning to potentially improve sentiment classification performance.
-- Provides insight into the complexity and benefits of stacking versus single-model approaches.
-
----
-
-## How to Use
-1. Run `1_Preprocessing_&_EDA.ipynb` to explore and preprocess the data.
-2. Run `2_experiment_1_baseline_model.ipynb` to train and evaluate the baseline model, and log results to MLflow.
-3. Run `3_experiment_2_bow_vs_tfidf.ipynb` to compare BoW and TF-IDF vectorization methods and analyze their impact on model performance.
-4. Run `4_experiment_3_tfidf_(1,3)_max_features.ipynb` to experiment with different max_features settings for TF-IDF trigrams and optimize feature selection.
-5. Run `5_experiment_4_handling_imbalanced_data.ipynb` to explore and compare different techniques for handling class imbalance in the dataset.
-6. Run `6_experiment_5_xgboost_with_hpt.ipynb` to compare ML algorithms and tune XGBoost with Optuna for best performance.
-7. Run `7_experiment_6_lightgbm_detailed_hpt.ipynb` to perform detailed hyperparameter tuning for LightGBM with Optuna and MLflow.
-8. Run `8_stacking.ipynb` to experiment with stacking ensemble models for sentiment classification.
-
----
-
-**Note:**
-- The project uses Python, pandas, scikit-learn, NLTK, seaborn, matplotlib, MLflow, Flask, and Chrome extension technologies.
-- For MLflow tracking, ensure the tracking server URI is accessible.
-- The workflow can be extended with more advanced models, APIs, and frontend features.
+- Base model: [cardiffnlp/twitter-roberta-base-sentiment-latest](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) by Cardiff NLP (CC BY 4.0).
+- YouTube data: [AmaanP314/youtube-comment-sentiment](https://huggingface.co/datasets/AmaanP314/youtube-comment-sentiment) by Amaan Poonawala (CC BY-SA 4.0). The fine-tuned model is therefore released under CC BY-SA 4.0.
+- Reddit data for the LightGBM model: [Himanshu-1703/reddit-sentiment-analysis](https://github.com/Himanshu-1703/reddit-sentiment-analysis).
