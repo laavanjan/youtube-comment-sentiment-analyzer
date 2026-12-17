@@ -4,7 +4,7 @@ A browser extension that reads the latest 500 comments on a YouTube video and sh
 
 ## Demo
 
-> Demo GIF: TBD (being recorded).
+![The extension analysing the latest 500 comments on a YouTube trailer](docs/demo.gif)
 
 ## Results
 
