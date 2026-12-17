@@ -144,6 +144,8 @@ The original Reddit experiments (notebooks 1–8) that led to the LightGBM model
 
 Every week GitHub Actions collects new comments from popular videos, has Gemini label the ones the model is least sure about, and retrains when there are enough labels. A new model goes live only if it beats the current one on the dataset's test split, and it can be rolled back. See [docs/continuous_training.md](docs/continuous_training.md).
 
+The first run (17 Dec 2026, forced with only 264 labels) didn't beat the live model: macro F1 0.740 against 0.752 on the 5,000-comment test split, so the live model was kept.
+
 ## Limitations
 
 - **English only.** Non-English and mixed-language comments that get past the language filter are often misread.

@@ -83,6 +83,26 @@ The plan is `continuous-training-pipeline.md`. These parts differ, for the reaso
 | MLflow `champion` alias | `models/champion.json` in S3 | No MLflow server is hosted; the API on Lambda can read S3 directly |
 | DVC versions the data | Each version's manifest records the label files (with hashes), the dataset revision and the replay seed | Collected comments must be deleted within 30 days, so DVC couldn't restore them anyway |
 
+## First run (2026-12-17)
+
+Run `20261217-1700` on GitHub Actions, started by hand with **force** (264 Gemini labels, below the
+1,000 a scheduled run waits for), plus 792 replayed rows from the dataset's training split:
+66 steps on CPU; the whole job took 6.5 minutes.
+
+| On the dataset's test split (5,000 comments) | v1 (live) | Candidate |
+|---|---|---|
+| Macro F1 | 0.7518 | 0.7403 |
+| Accuracy | 0.7548 | 0.7470 |
+| Negative recall | 0.8162 | 0.7822 |
+| Neutral recall | 0.6775 | 0.6088 |
+| Positive recall | 0.7743 | 0.8376 |
+| Seconds for 500 comments | 4.254 | 4.265 |
+
+It failed two rules (macro F1 at least 0.01 higher; negative recall no lower), so v1 stayed live
+and nothing was uploaded. The candidate leaned towards positive: 143 of the 264 labels were
+positive, all from comments the model was least sure about, and one small batch moved it too far.
+This is the pipeline working as intended; a scheduled run waits for 1,000 labels.
+
 ## YouTube's 30-day rule
 
 A bucket rule deletes everything under `comments/` and `labels/` 29 days after it was written.
