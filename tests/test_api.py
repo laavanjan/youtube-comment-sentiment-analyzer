@@ -1,4 +1,5 @@
 import pandas as pd
+import flask
 import pytest
 
 from flask_api import main
@@ -132,3 +133,19 @@ def test_generate_trend_graph_for_each_time_step(client, timestamps):
     data = [{"timestamp": t, "sentiment": (i % 3) - 1} for i, t in enumerate(timestamps)]
     r = client.post("/generate_trend_graph", json={"sentiment_data": data})
     assert r.status_code == 200 and r.data.startswith(PNG)
+
+
+@pytest.mark.parametrize("timestamps, span_days", [
+    ([f"2026-12-17T10:{m:02d}:00Z" for m in range(55)], 2 / 24),       # all in one hour: 09:00 to 11:00
+    ([f"2026-12-{d:02d}T10:00:00Z" for d in range(1, 11)], None),       # several days: left to matplotlib
+])
+def test_trend_graph_axis_for_a_single_period(client, monkeypatch, timestamps, span_days):
+    figures = []
+    monkeypatch.setattr(main, "_png", lambda fig: figures.append(fig) or flask.Response(b"", mimetype="image/png"))
+    data = [{"timestamp": t, "sentiment": (i % 3) - 1} for i, t in enumerate(timestamps)]
+    assert client.post("/generate_trend_graph", json={"sentiment_data": data}).status_code == 200
+    left, right = figures[0].axes[0].get_xlim()
+    if span_days is None:
+        assert right - left < 30   # not stretched over years
+    else:
+        assert right - left == pytest.approx(span_days)

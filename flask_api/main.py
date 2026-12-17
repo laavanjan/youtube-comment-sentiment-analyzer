@@ -366,6 +366,12 @@ def generate_trend_graph():
     ax.grid(True)
     ax.xaxis.set_major_formatter(mdates.DateFormatter(date_format))
     ax.xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=12))
+    if len(percentages) == 1:
+        # One period only (say, all comments within the same hour): matplotlib would otherwise
+        # stretch the axis over years. Show that period with one step either side.
+        when, step = percentages.index[0], pd.tseries.frequencies.to_offset(rule)
+        ax.set_xlim(when - step, when + step)
+        ax.set_xticks([when - step, when, when + step])
     ax.tick_params(axis="x", labelrotation=45)
     ax.legend()
     fig.tight_layout()
