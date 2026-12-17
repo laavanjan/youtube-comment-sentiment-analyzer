@@ -112,7 +112,9 @@ B=yt-sentiment-pipeline-<account-id>
 aws s3api create-bucket --bucket $B
 # Lifecycle: expire comments/ and labels/ after 29 days (see the bucket's lifecycle rules)
 # GitHub OIDC provider + role yt-sentiment-github-pipeline, trusted only for
-#   repo:<owner>/<repo>:ref:refs/heads/main, allowed: this bucket, the two parameters below,
+#   repo:<owner>/<repo>:ref:refs/heads/main, and the ID form GitHub now sends,
+#   repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/heads/main (the exact prefix is at
+#   GET /repos/<owner>/<repo>/actions/oidc/customization/sub). Allowed: this bucket, the two parameters below,
 #   update the Lambda function, read its logs and metrics
 # Keys, as SecureString parameters (put the value in a file, not on the command line):
 #   /yt-sentiment/youtube-api-key   /yt-sentiment/gemini-api-key
