@@ -150,7 +150,8 @@ def test_least_certain_picks_the_lowest_top_probability():
     assert chosen == [{"text": "what is this", "model_label": "neutral", "model_prob": 0.4}]
 
 
-def test_label_file_sends_uncertain_comments_and_drops_low_confidence(store):
+def test_label_file_sends_uncertain_comments_and_drops_low_confidence(store, monkeypatch):
+    monkeypatch.setattr(label, "_last_request", [None])
     store.put_jsonl("comments/2026-12-17/031500.jsonl", [
         {"video_id": "v", "text": t} for t in ("I love this video", "this is the worst", "what camera is it", "meh ok then")])
     sent = []
@@ -161,7 +162,10 @@ def test_label_file_sends_uncertain_comments_and_drops_low_confidence(store):
                 for i in items}
 
     assert label.unlabelled_comment_keys(store) == ["comments/2026-12-17/031500.jsonl"]
-    report = label.label_file(store, "comments/2026-12-17/031500.jsonl", FakeModel(), "KEY", n=3, batch=2, labeller=labeller)
+    waits = []
+    report = label.label_file(store, "comments/2026-12-17/031500.jsonl", FakeModel(), "KEY", n=3, batch=2,
+                              labeller=labeller, clock=lambda: 100.0, sleep=waits.append)
+    assert waits == [5.0]  # two requests, 5 s apart (the free tier allows 15 a minute)
     assert "I love this video" not in sent and len(sent) == 3
     rows = store.get_jsonl("labels/2026-12-17/031500.jsonl")
     assert sorted(r["text"] for r in rows) == ["this is the worst", "what camera is it"]

@@ -11,6 +11,7 @@ import argparse
 import logging
 import os
 import tempfile
+import time
 
 import numpy as np
 
@@ -20,6 +21,9 @@ from src.pipeline.store import Store, get_secret, utc_now
 from src.youtube_data import LABEL_NAMES, dedup_key
 
 log = logging.getLogger("pipeline.label")
+# Gemini 3.5 Flash Lite's free tier allows 15 requests a minute; one every 5 s stays at 12 at most,
+# however many comment files a run has to catch up on.
+SECONDS_BETWEEN_REQUESTS = 5
 
 
 def unlabelled_comment_keys(store):
@@ -42,7 +46,8 @@ def least_certain(model, rows, n):
              "model_prob": round(float(probs[i].max()), 4)} for i in order]
 
 
-def label_file(store, key, model, api_key, n=300, batch=25, gemini_model=gemini.MODEL, labeller=None):
+def label_file(store, key, model, api_key, n=300, batch=25, gemini_model=gemini.MODEL, labeller=None,
+               pause=SECONDS_BETWEEN_REQUESTS, clock=time.monotonic, sleep=time.sleep):
     """Label one comments/ file. Always writes its labels/ file (empty if nothing was kept), so
     it isn't processed twice. Returns a report."""
     labeller = labeller or gemini.label_batch
@@ -51,6 +56,7 @@ def label_file(store, key, model, api_key, n=300, batch=25, gemini_model=gemini.
     labelled, now = [], utc_now().isoformat(timespec="seconds")
     for start in range(0, len(chosen), batch):
         part = chosen[start:start + batch]
+        _wait_for_turn(pause, clock, sleep)
         answers = labeller([{"id": i, "text": r["text"]} for i, r in enumerate(part)], api_key, gemini_model)
         for i, r in enumerate(part):
             label, confidence = answers.get(i, (None, None))
@@ -63,6 +69,18 @@ def label_file(store, key, model, api_key, n=300, batch=25, gemini_model=gemini.
     report.update({"sent_to_agent": len(chosen), "labels_kept": len(labelled),
                    "agent_agrees_with_model": agree})
     return report
+
+
+_last_request = [None]
+
+
+def _wait_for_turn(pause, clock, sleep):
+    """Keep at least `pause` seconds between Gemini requests, across files in the same run."""
+    if _last_request[0] is not None:
+        wait = pause - (clock() - _last_request[0])
+        if wait > 0:
+            sleep(wait)
+    _last_request[0] = clock()
 
 
 def main():
