@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Sentiment Insights",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Analyzes YouTube video comments for sentiment.",
   "action": {
     "default_popup": "popup.html"
@@ -13,6 +13,7 @@
   ],
   "host_permissions": [
     "https://www.googleapis.com/*",
+    "https://dyhnvm54tvnifpxmcwkxmji3tu0guqgi.lambda-url.us-east-1.on.aws/*",
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],

@@ -1,6 +1,7 @@
 // options.js: saves the YouTube API key and the sentiment API address.
-const DEFAULT_API_URL = "http://127.0.0.1:5000";
-const BUILT_IN_HOSTS = ["127.0.0.1", "localhost"];
+// The hosted API on AWS Lambda (same as in popup.js).
+const DEFAULT_API_URL = "https://dyhnvm54tvnifpxmcwkxmji3tu0guqgi.lambda-url.us-east-1.on.aws";
+const BUILT_IN_HOSTS = ["dyhnvm54tvnifpxmcwkxmji3tu0guqgi.lambda-url.us-east-1.on.aws", "127.0.0.1", "localhost"];
 
 const keyInput = document.getElementById("youtubeApiKey");
 const urlInput = document.getElementById("apiUrl");
@@ -27,7 +28,7 @@ document.getElementById("save").addEventListener("click", async () => {
     return;
   }
 
-  // Addresses other than localhost need the user's permission (optional_host_permissions).
+  // Addresses other than the hosted API and localhost need the user's permission (optional_host_permissions).
   if (!BUILT_IN_HOSTS.includes(url.hostname)) {
     const granted = await chrome.permissions.request({ origins: [`${url.protocol}//${url.hostname}/*`] });
     if (!granted) {

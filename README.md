@@ -59,16 +59,28 @@ The API labels the comments in batches of 32, sorted by length, and draws the ch
 
 ## Quick start
 
+### Try it without running anything
+
+The extension uses a hosted copy of the API on AWS Lambda by default, with the server's own YouTube key, so you need no key or server of your own:
+
+1. Download this repository (Code → Download ZIP) and unzip it.
+2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.
+3. Open a YouTube video and click the extension's icon.
+
+The first video after a quiet spell takes about 30 s while Lambda starts; after that a new video takes about 15 s, and one analysed in the last hour comes back at once. Each address can analyse 20 new videos an hour. The hosted API may be taken down at any time; then run your own as below.
+
+### Run it yourself
+
 You need Git, plus either Docker or Python 3.11. You also need Chrome or Edge, and a YouTube Data API v3 key (step 3).
 
-### 1. Get the code
+#### 1. Get the code
 
 ```bash
 git clone https://github.com/laavanjan/youtube-comment-sentiment-analyzer.git
 cd youtube-comment-sentiment-analyzer
 ```
 
-### 2. Start the API
+#### 2. Start the API
 
 **With Docker** (downloads the model and checks its hash while building):
 
@@ -101,11 +113,11 @@ $env:SENTIMENT_BACKEND="onnx"; python -m flask_api.main
 
 Open http://127.0.0.1:5000/health. It should show `"backend": "onnx"`. Without `SENTIMENT_BACKEND=onnx`, the API uses the original LightGBM model, which needs no download. Other settings are in `.env.example`; copy it to `.env` to change them.
 
-### 3. Load the extension
+#### 3. Load the extension
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, enable the **YouTube Data API v3**, and create an API key (APIs & Services → Credentials). Restricting the key to that API is safer. Either keep the key for step 3, or give it to the server instead: put `YOUTUBE_API_KEY=...` in a `.env` file in the repo root (Git ignores it), or pass `-e YOUTUBE_API_KEY=...` to `docker run`.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.
-3. Open the extension's **Details → Extension options**. Paste your API key, or leave it empty if the server has one, and save. The API address defaults to `http://127.0.0.1:5000`.
+3. Open the extension's **Details → Extension options**. Paste your API key, or leave it empty if the server has one. Set the API address to `http://127.0.0.1:5000` to use the API you just started, and save. (Left empty, the address is the hosted API: see below.)
 4. Open a YouTube video and click the extension's icon.
 
 ### Tests and the training pipeline

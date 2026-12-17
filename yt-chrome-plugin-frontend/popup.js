@@ -1,7 +1,8 @@
 // popup.js: gets a video's comments, has the sentiment API label them and shows the results.
 // With a YouTube key in the options page, the extension fetches the comments itself;
 // without one, the sentiment API fetches them with the server's key. Settings live in the options page.
-const DEFAULT_API_URL = "http://127.0.0.1:5000";
+// The hosted API on AWS Lambda. Running the API yourself? Set http://127.0.0.1:5000 in the options.
+const DEFAULT_API_URL = "https://dyhnvm54tvnifpxmcwkxmji3tu0guqgi.lambda-url.us-east-1.on.aws";
 const MAX_COMMENTS = 500;
 const R = window.YTRender;
 

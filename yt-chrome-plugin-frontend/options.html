@@ -23,8 +23,8 @@
   <div class="hint">Leave empty to use the sentiment server's own key, if it has one. With your own key (Google Cloud console, YouTube Data API v3), the extension fetches comments itself and the key is stored only in this browser.</div>
 
   <label for="apiUrl">Sentiment API address</label>
-  <input id="apiUrl" type="url" placeholder="http://127.0.0.1:5000">
-  <div class="hint">Where the Flask API runs. Chrome asks for permission the first time you use an address other than localhost.</div>
+  <input id="apiUrl" type="url" placeholder="https://dyhnvm54tvnifpxmcwkxmji3tu0guqgi.lambda-url.us-east-1.on.aws">
+  <div class="hint">Where the sentiment API runs. Leave empty for the hosted API on AWS. If you run the API yourself, use <code>http://127.0.0.1:5000</code>. The browser asks for permission the first time you use any other address.</div>
 
   <button id="save">Save</button>
   <div id="status"></div>
