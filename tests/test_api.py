@@ -1,5 +1,7 @@
+import pandas as pd
 import pytest
 
+from flask_api import main
 from flask_api.main import MAX_COMMENTS, app, sentiment_model
 
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -107,3 +109,26 @@ def test_cors_allows_extensions_only(client):
     assert ext.headers.get("Access-Control-Allow-Origin") == "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
     site = client.post("/predict", json={"comments": ["hi"]}, headers={"Origin": "https://example.com"})
     assert "Access-Control-Allow-Origin" not in site.headers
+
+
+@pytest.mark.parametrize("first, last, expected", [
+    ("2026-12-17T08:00:00Z", "2026-12-17T11:36:00Z", "Hourly"),   # video from this morning
+    ("2026-12-15T11:00:00Z", "2026-12-17T11:00:00Z", "Hourly"),   # exactly 2 days
+    ("2026-11-01T00:00:00Z", "2026-12-17T00:00:00Z", "Daily"),
+    ("2025-06-01T00:00:00Z", "2026-12-17T00:00:00Z", "Weekly"),
+    ("2019-01-01T00:00:00Z", "2026-12-17T00:00:00Z", "Monthly"),
+])
+def test_trend_graph_time_step_follows_the_span(first, last, expected):
+    timestamps = pd.to_datetime(pd.Series([first, last]), utc=True)
+    assert main.trend_period(timestamps)[1] == expected
+
+
+@pytest.mark.parametrize("timestamps", [
+    ["2026-12-17T08:00:00Z"],                                          # one comment
+    [f"2026-12-17T{h:02d}:15:00Z" for h in range(0, 12)],              # hourly
+    [f"2026-{m:02d}-01T00:00:00Z" for m in range(1, 13)] * 3,          # weekly
+])
+def test_generate_trend_graph_for_each_time_step(client, timestamps):
+    data = [{"timestamp": t, "sentiment": (i % 3) - 1} for i, t in enumerate(timestamps)]
+    r = client.post("/generate_trend_graph", json={"sentiment_data": data})
+    assert r.status_code == 200 and r.data.startswith(PNG)

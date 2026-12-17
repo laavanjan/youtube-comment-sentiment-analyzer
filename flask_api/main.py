@@ -221,6 +221,24 @@ def generate_wordcloud():
     return _png(cloud.to_image())
 
 
+# (longest span of comments, pandas resample rule, label, x-axis date format)
+TREND_PERIODS = (
+    (pd.Timedelta(days=2), "h", "Hourly", "%d %b %H:00"),
+    (pd.Timedelta(days=90), "D", "Daily", "%d %b"),
+    (pd.Timedelta(days=730), "W", "Weekly", "%d %b %Y"),
+)
+
+
+def trend_period(timestamps):
+    """Pick the time step from how far apart the comments are, so a video posted yesterday
+    gets hourly points instead of one monthly dot."""
+    span = timestamps.max() - timestamps.min()
+    for longest, rule, label, date_format in TREND_PERIODS:
+        if span <= longest:
+            return rule, label, date_format
+    return "ME", "Monthly", "%Y-%m"
+
+
 @app.route("/generate_trend_graph", methods=["POST"])
 def generate_trend_graph():
     data = _items(_json_object(), "sentiment_data", "No sentiment data provided")
@@ -233,19 +251,20 @@ def generate_trend_graph():
     if not df["sentiment"].isin([-1, 0, 1]).all():
         raise InvalidInput("Each item needs a valid 'timestamp' and a 'sentiment' of -1, 0 or 1.")
 
-    monthly = df.set_index("timestamp").resample("ME")["sentiment"].value_counts().unstack(fill_value=0)
-    monthly = monthly.reindex(columns=[-1, 0, 1], fill_value=0)
-    percentages = monthly.div(monthly.sum(axis=1), axis=0) * 100  # months with no comments stay empty
+    rule, period, date_format = trend_period(df["timestamp"])
+    counts = df.set_index("timestamp").resample(rule)["sentiment"].value_counts().unstack(fill_value=0)
+    counts = counts.reindex(columns=[-1, 0, 1], fill_value=0)
+    percentages = counts.div(counts.sum(axis=1), axis=0) * 100  # periods with no comments stay empty
 
     fig = Figure(figsize=(12, 6))
     ax = fig.subplots()
     for value, label, color in ((-1, "Negative", "red"), (0, "Neutral", "gray"), (1, "Positive", "green")):
         ax.plot(percentages.index, percentages[value], marker="o", linestyle="-", label=label, color=color)
-    ax.set_title("Monthly Sentiment Percentage Over Time")
-    ax.set_xlabel("Month")
+    ax.set_title(f"{period} Sentiment Percentage Over Time ({len(df)} comments)")
+    ax.set_xlabel({"Hourly": "Hour (UTC)", "Daily": "Day", "Weekly": "Week", "Monthly": "Month"}[period])
     ax.set_ylabel("Percentage of Comments (%)")
     ax.grid(True)
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter(date_format))
     ax.xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=12))
     ax.tick_params(axis="x", labelrotation=45)
     ax.legend()
