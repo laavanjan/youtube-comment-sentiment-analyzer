@@ -175,7 +175,7 @@ def handle_too_large(_exc):
 
 @app.route("/")
 def home():
-    return "YouTube comment sentiment API. See /health."
+    return "YouTube comment sentiment API by laavanjan. See /health."
 
 
 @app.route("/health")

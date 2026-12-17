@@ -26,13 +26,14 @@ COPY requirements-api.txt .
 RUN pip install -r requirements-api.txt \
     && python -m nltk.downloader -d "$NLTK_DATA" stopwords wordnet
 
-COPY src/ src/
-COPY flask_api/ flask_api/
+# The model comes before the app code, so a code change doesn't download (or push) it again.
 COPY scripts/__init__.py scripts/download_model.py scripts/
-COPY lgbm_model.pkl tfidf_vectorizer.pkl ./
-
 ARG DOWNLOAD_MODEL=1
 RUN if [ "$DOWNLOAD_MODEL" = "1" ]; then python -m scripts.download_model; fi
+
+COPY lgbm_model.pkl tfidf_vectorizer.pkl ./
+COPY src/ src/
+COPY flask_api/ flask_api/
 
 RUN useradd --create-home --uid 1000 app
 USER app
