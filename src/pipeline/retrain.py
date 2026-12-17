@@ -122,7 +122,7 @@ def fine_tune(start_dir, mix, out_dir, cfg=CFG):
             scheduler.step()
             optimizer.zero_grad()
             step += 1
-            losses.append(float(loss))
+            losses.append(loss.item())
             if step % 50 == 0 or step == steps:
                 log.info("step %d/%d, loss %.4f", step, steps, float(np.mean(losses[-50:])))
     model.save_pretrained(out_dir, safe_serialization=True)
