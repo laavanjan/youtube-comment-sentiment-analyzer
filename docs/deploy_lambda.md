@@ -43,11 +43,11 @@ REG=<account-id>.dkr.ecr.us-east-1.amazonaws.com
 aws ecr get-login-password | docker login --username AWS --password-stdin $REG
 
 docker build -t yt-sentiment-api .
-docker build -f Dockerfile.lambda -t $REG/yt-sentiment-api:lambda .
+docker build --provenance=false -f Dockerfile.lambda -t $REG/yt-sentiment-api:lambda .
 docker push $REG/yt-sentiment-api:lambda
 ```
 
-Old versions stay in ECR as untagged images. A lifecycle rule removes them:
+`--provenance=false` matters with newer Docker versions (such as Docker Desktop): they attach build attestations that Lambda refuses with "media type is not supported". Old versions stay in ECR as untagged images. A lifecycle rule removes them:
 
 ```bash
 aws ecr put-lifecycle-policy --repository-name yt-sentiment-api --lifecycle-policy-text \

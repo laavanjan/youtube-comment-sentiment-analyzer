@@ -2,7 +2,10 @@
 # each Lambda request to gunicorn as a normal HTTP request. Nothing in the app changes.
 #
 #   docker build -t yt-sentiment-api .
-#   docker build -f Dockerfile.lambda -t yt-sentiment-api-lambda .
+#   docker build --provenance=false -f Dockerfile.lambda -t yt-sentiment-api-lambda .
+#
+# --provenance=false: Lambda refuses images that carry Docker's build attestations, which newer
+# Docker versions add by default.
 #
 # See docs/deploy_lambda.md.
 ARG BASE_IMAGE=yt-sentiment-api
@@ -23,5 +26,7 @@ ENV AWS_LWA_PORT=5000 \
     MPLCONFIGDIR=/tmp/matplotlib
 
 # Lambda's own process 1 looks after child processes, so tini isn't needed (and can't be process 1 here).
+# --keep-alive 0: the adapter would otherwise sometimes reuse a connection gunicorn had already
+# closed, and that request failed with "connection reset by peer".
 ENTRYPOINT []
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "2", "--timeout", "120", "flask_api.main:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "2", "--timeout", "120", "--keep-alive", "0", "flask_api.main:app"]
