@@ -33,15 +33,16 @@ flowchart LR
     end
     YTAPI["YouTube Data API v3"]
     subgraph Server["Flask API (flask_api/main.py)"]
-        API["/predict_with_timestamps<br/>/generate_chart<br/>/generate_wordcloud<br/>/generate_trend_graph"]
+        API["/analyze_video<br/>/predict_with_timestamps<br/>/generate_chart<br/>/generate_wordcloud<br/>/generate_trend_graph"]
         SWITCH{"SENTIMENT_BACKEND"}
         ONNX["Fine-tuned RoBERTa<br/>8-bit ONNX, CPU"]
         LGBM["LightGBM + TF-IDF"]
     end
     HF[("Hugging Face<br/>model repo")]
 
-    EXT -- "latest 500 comments<br/>(your API key)" --> YTAPI
-    EXT -- "comments + timestamps" --> API
+    EXT -- "latest 500 comments<br/>(your own key)" --> YTAPI
+    EXT -- "comments + timestamps,<br/>or just the video ID" --> API
+    API -. "server's key, cached,<br/>rate-limited" .-> YTAPI
     API -- "labels, PNG charts" --> EXT
     API --> SWITCH
     SWITCH -- "onnx" --> ONNX
@@ -49,7 +50,12 @@ flowchart LR
     HF -. "download + SHA-256 check" .-> ONNX
 ```
 
-The extension fetches the comments itself with your YouTube API key, so the key never reaches the server. The API labels them in batches of 32, sorted by length, and draws the charts. Labels are −1 (negative), 0 (neutral) and 1 (positive).
+There are two ways to get the comments:
+
+- **Your own key**, entered in the extension's options: the extension fetches the comments itself, and the key never leaves your browser.
+- **No key**: the extension sends only the video ID to `POST /analyze_video`, and the server fetches the comments with its own key (`YOUTUBE_API_KEY`). To protect the server's quota, results are cached per video for an hour, each address can analyse 20 new videos an hour, and the server stops at 9,000 YouTube units a day. All of these are settings in `.env.example`.
+
+The API labels the comments in batches of 32, sorted by length, and draws the charts. Labels are −1 (negative), 0 (neutral) and 1 (positive).
 
 ## Quick start
 
@@ -97,9 +103,9 @@ Open http://127.0.0.1:5000/health. It should show `"backend": "onnx"`. Without `
 
 ### 3. Load the extension
 
-1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, enable the **YouTube Data API v3**, and create an API key (APIs & Services → Credentials). Restricting the key to that API is safer.
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, enable the **YouTube Data API v3**, and create an API key (APIs & Services → Credentials). Restricting the key to that API is safer. Either keep the key for step 3, or give it to the server instead: put `YOUTUBE_API_KEY=...` in a `.env` file in the repo root (Git ignores it), or pass `-e YOUTUBE_API_KEY=...` to `docker run`.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.
-3. Open the extension's **Details → Extension options**, paste the API key and save. The API address defaults to `http://127.0.0.1:5000`.
+3. Open the extension's **Details → Extension options**. Paste your API key, or leave it empty if the server has one, and save. The API address defaults to `http://127.0.0.1:5000`.
 4. Open a YouTube video and click the extension's icon.
 
 ### Tests and the training pipeline

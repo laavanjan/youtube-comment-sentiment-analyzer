@@ -18,9 +18,9 @@
 <body>
   <h1>YouTube Sentiment Insights</h1>
 
-  <label for="youtubeApiKey">YouTube Data API key</label>
+  <label for="youtubeApiKey">YouTube Data API key (optional)</label>
   <input id="youtubeApiKey" type="password" autocomplete="off" spellcheck="false">
-  <div class="hint">Create one in the Google Cloud console with the YouTube Data API v3 enabled. It is stored only in this browser.</div>
+  <div class="hint">Leave empty to use the sentiment server's own key, if it has one. With your own key (Google Cloud console, YouTube Data API v3), the extension fetches comments itself and the key is stored only in this browser.</div>
 
   <label for="apiUrl">Sentiment API address</label>
   <input id="apiUrl" type="url" placeholder="http://127.0.0.1:5000">

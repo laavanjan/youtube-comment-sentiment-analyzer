@@ -33,6 +33,7 @@ from flask_cors import CORS
 from matplotlib.figure import Figure
 from wordcloud import WordCloud
 
+from flask_api.youtube import VIDEO_ID_RE, DailyQuota, RateLimiter, TtlCache, YouTubeError, fetch_comments
 from src.text_cleaning import clean_comment, english_stopwords, ensure_nltk_data
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,12 @@ SENTIMENT_BACKEND = os.environ.get("SENTIMENT_BACKEND", "lightgbm").strip().lowe
 ONNX_MODEL_DIR = ROOT / os.environ.get("ONNX_MODEL_DIR", "models/onnx")
 ONNX_THREADS = int(os.environ.get("ONNX_THREADS", "0"))
 ONNX_BATCH_SIZE = int(os.environ.get("ONNX_BATCH_SIZE", "32"))
+# Server-side YouTube key for POST /analyze_video (optional; users can bring their own key instead)
+YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
+ANALYSES_PER_HOUR = int(os.environ.get("ANALYSES_PER_HOUR", "20"))
+CACHE_MINUTES = int(os.environ.get("CACHE_MINUTES", "60"))
+YOUTUBE_DAILY_UNITS = int(os.environ.get("YOUTUBE_DAILY_UNITS", "9000"))
+TRUST_PROXY = os.environ.get("TRUST_PROXY", "0").lower() in ("1", "true", "yes")
 
 logger = logging.getLogger("flask_api")
 
@@ -140,6 +147,14 @@ sentiment_model = load_sentiment_model()
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 CORS(app, origins=ALLOWED_ORIGINS or [re.compile(r"^chrome-extension://[a-z]+$")])
+if TRUST_PROXY:  # behind a reverse proxy such as Caddy: take the client address from X-Forwarded-For
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+
+video_cache = TtlCache(max_items=500, ttl_seconds=CACHE_MINUTES * 60)
+rate_limiter = RateLimiter(limit=ANALYSES_PER_HOUR)
+youtube_quota = DailyQuota(limit=YOUTUBE_DAILY_UNITS)
 
 
 @app.errorhandler(InvalidInput)
@@ -159,7 +174,7 @@ def home():
 
 @app.route("/health")
 def health():
-    return jsonify({"status": "ok", "model": sentiment_model.info})
+    return jsonify({"status": "ok", "model": sentiment_model.info, "youtube_key": bool(YOUTUBE_API_KEY)})
 
 
 @app.route("/predict", methods=["POST"])
@@ -187,6 +202,54 @@ def predict_with_timestamps():
         return jsonify({"error": "Prediction failed"}), 500
     return jsonify([{"comment": c, "sentiment": str(s), "timestamp": t}
                     for c, s, t in zip(comments, predictions, timestamps)])
+
+
+@app.route("/analyze_video", methods=["POST"])
+def analyze_video():
+    """Fetch a video's latest comments with the server's YouTube key and label them.
+
+    Request: {"video_id": "<11 characters>"}. Response: {"video_id", "comments": [{text,
+    timestamp, authorId}], "predictions": [same items as /predict_with_timestamps], "note",
+    "cached"}. Cached results don't count towards the hourly limit.
+    """
+    if not YOUTUBE_API_KEY:
+        return jsonify({"error": "This server has no YouTube API key. Add your own key in the extension options."}), 503
+    video_id = _json_object().get("video_id")
+    if not isinstance(video_id, str) or not VIDEO_ID_RE.match(video_id):
+        raise InvalidInput("'video_id' must be an 11-character YouTube video ID.")
+
+    cached = video_cache.get(video_id)
+    if cached is not None:
+        return jsonify({**cached, "cached": True})
+
+    wait = rate_limiter.hit(request.remote_addr or "unknown")
+    if wait:
+        minutes = max(1, round(wait / 60))
+        response = jsonify({"error": f"Too many new videos from your address. Try again in about {minutes} "
+                                     f"minute{'s' if minutes != 1 else ''}, or add your own YouTube key in the extension options."})
+        response.headers["Retry-After"] = str(wait)
+        return response, 429
+
+    try:
+        comments, note = fetch_comments(video_id, YOUTUBE_API_KEY, MAX_COMMENTS, youtube_quota)
+    except YouTubeError as e:
+        return jsonify({"error": e.message}), e.status
+    try:
+        labels = sentiment_model.predict([c["text"] for c in comments]) if comments else []
+    except Exception:
+        logger.exception("Prediction failed")
+        return jsonify({"error": "Prediction failed"}), 500
+
+    result = {
+        "video_id": video_id,
+        "comments": comments,
+        "predictions": [{"comment": c["text"], "sentiment": str(s), "timestamp": c["timestamp"]}
+                        for c, s in zip(comments, labels)],
+        "note": note,
+    }
+    if note is None:  # don't keep a partial result for the whole cache period
+        video_cache.put(video_id, result)
+    return jsonify({**result, "cached": False})
 
 
 @app.route("/generate_chart", methods=["POST"])

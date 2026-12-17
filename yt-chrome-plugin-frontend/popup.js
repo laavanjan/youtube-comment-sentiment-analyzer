@@ -1,5 +1,6 @@
-// popup.js: fetches a video's comments from YouTube, sends them to the
-// sentiment API and shows the results. Settings live in the options page.
+// popup.js: gets a video's comments, has the sentiment API label them and shows the results.
+// With a YouTube key in the options page, the extension fetches the comments itself;
+// without one, the sentiment API fetches them with the server's key. Settings live in the options page.
 const DEFAULT_API_URL = "http://127.0.0.1:5000";
 const MAX_COMMENTS = 500;
 const R = window.YTRender;
@@ -19,35 +20,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     say("Open a YouTube video page, then click the extension again.");
     return;
   }
-  if (!apiKey) {
-    say("Add your YouTube Data API key in the extension options first.", "message error");
-    show(optionsButton());
-    return;
-  }
-
   show(R.section(document, "YouTube Video ID", [R.el(document, "p", { text: videoId })]));
-  const status = R.message(document, "Fetching comments...");
+  const status = R.message(document, apiKey ? "Fetching comments..." : "Fetching and analysing comments on the server...");
   show(status);
 
-  const { comments, error } = await fetchComments(videoId, apiKey);
+  // With your own key, the extension fetches the comments itself. Without one, the server
+  // fetches them with its key (POST /analyze_video), if it has one.
+  const result = apiKey ? await analyseWithOwnKey(videoId, apiKey, apiUrl, status) : await analyseOnServer(videoId, apiUrl, status);
+  if (!result) return;
+  const { comments, predictions, note } = result;
   if (comments.length === 0) {
-    status.textContent = error || "This video has no comments yet.";
-    status.className = error ? "message error" : "message";
-    if (error && /options/.test(error)) show(optionsButton());
-    return;
-  }
-  status.textContent = `Fetched ${comments.length} comments. Analysing...`;
-  if (error) say(`Stopped early: ${error}`, "message error");
-
-  let predictions;
-  try {
-    predictions = await postJson(`${apiUrl}/predict_with_timestamps`, { comments });
-  } catch (e) {
-    status.textContent = `Fetched ${comments.length} comments.`;
-    say(`Couldn't get results from the sentiment API at ${apiUrl}: ${e.message}`, "message error");
+    status.textContent = "This video has no comments yet.";
     return;
   }
   status.textContent = `Analysed ${comments.length} comments.`;
+  if (note) say(note, "message error");
 
   const summary = R.summarize(comments, predictions);
   show(R.buildSummary(document, summary));
@@ -58,6 +45,39 @@ document.addEventListener("DOMContentLoaded", async () => {
   show(await imageSection("Comment Wordcloud", `${apiUrl}/generate_wordcloud`, { comments: comments.map((c) => c.text) }));
   show(R.buildTopComments(document, predictions));
 });
+
+// Each returns { comments, predictions, note }, or null after showing an error.
+async function analyseWithOwnKey(videoId, apiKey, apiUrl, status) {
+  const { comments, error } = await fetchComments(videoId, apiKey);
+  if (comments.length === 0) {
+    if (!error) return { comments, predictions: [], note: null };
+    status.textContent = error;
+    status.className = "message error";
+    if (/options/.test(error)) status.after(optionsButton());
+    return null;
+  }
+  status.textContent = `Fetched ${comments.length} comments. Analysing...`;
+  try {
+    const predictions = await postJson(`${apiUrl}/predict_with_timestamps`, { comments });
+    return { comments, predictions, note: error ? `Stopped early: ${error}` : null };
+  } catch (e) {
+    status.textContent = `Couldn't get results from the sentiment API at ${apiUrl}: ${e.message}`;
+    status.className = "message error";
+    return null;
+  }
+}
+
+async function analyseOnServer(videoId, apiUrl, status) {
+  try {
+    const data = await postJson(`${apiUrl}/analyze_video`, { video_id: videoId });
+    return { comments: data.comments, predictions: data.predictions, note: data.note };
+  } catch (e) {
+    status.textContent = `Couldn't analyse this video on the server at ${apiUrl}: ${e.message}`;
+    status.className = "message error";
+    if (/options/.test(e.message)) status.after(optionsButton());
+    return null;
+  }
+}
 
 function optionsButton() {
   const button = R.el(document, "button", { text: "Open options", className: "button" });
