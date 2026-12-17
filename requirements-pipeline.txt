@@ -2,7 +2,7 @@
 # on top of the API's packages.
 -r requirements-api.txt
 py3langid==0.4.0
-huggingface_hub==2.7.0   # scripts/prepare_youtube_data.py downloads the dataset
+huggingface_hub==0.36.2   # scripts/prepare_youtube_data.py downloads the dataset
 tqdm==4.70.2
 # Retraining only. Install the CPU-only PyTorch first, to avoid a multi-GB CUDA download:
 #   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
