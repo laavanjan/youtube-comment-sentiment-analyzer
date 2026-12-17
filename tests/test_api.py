@@ -149,3 +149,20 @@ def test_trend_graph_axis_for_a_single_period(client, monkeypatch, timestamps, s
         assert right - left < 30   # not stretched over years
     else:
         assert right - left == pytest.approx(span_days)
+
+
+def test_home_is_the_dashboard_with_a_strict_policy(client):
+    r = client.get("/")
+    assert r.status_code == 200 and r.mimetype == "text/html"
+    page = r.get_data(as_text=True)
+    assert 'id="analyse-form"' in page and '<script src="/static/dashboard.js">' in page
+    assert "YouTube comment sentiment API by laavanjan" in page
+    csp = r.headers["Content-Security-Policy"]
+    assert "script-src 'self'" in csp and "connect-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    assert "<script>" not in page  # no inline scripts: the policy would block them
+
+
+def test_dashboard_script_is_served(client):
+    r = client.get("/static/dashboard.js")
+    assert r.status_code == 200 and "javascript" in r.mimetype
+    assert "/analyze_video" in r.get_data(as_text=True)

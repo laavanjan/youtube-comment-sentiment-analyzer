@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube comment sentiment</title>
+  <meta name="description" content="Paste a YouTube video link to see how its latest comments feel: positive, neutral or negative.">
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+      --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10); --wash: rgba(11, 11, 11, 0.04);
+      --pos: #257de0; --neu: #a3a3a3; --neg: #ec4647; --error: #c92a2a;
+      --button: #191919; --button-ink: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+        --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10); --wash: rgba(255, 255, 255, 0.06);
+        --pos: #338ced; --neu: #6b6b6b; --neg: #eb6263; --error: #ff8787;
+        --button: #efefef; --button-ink: #191919;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--page); color: var(--ink);
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 48px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+    h2 { font-size: 16px; margin: 0 0 12px; }
+    .lede { color: var(--ink-2); margin: 0 0 20px; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; }
+    input[type="url"], input[type="search"] {
+      flex: 1 1 320px; min-width: 0; padding: 10px 12px; font: inherit; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--pos); outline-offset: 2px; }
+    button {
+      font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 18px;
+      border: 1px solid var(--button); background: var(--button); color: var(--button-ink); font-weight: 600;
+    }
+    button:disabled { opacity: 0.55; cursor: progress; }
+    .status { min-height: 24px; margin: 12px 0 0; color: var(--ink-2); }
+    .status.error { color: var(--error); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; margin-top: 16px;
+    }
+    .video { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .video img { width: 160px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--wash); }
+    .video .meta { color: var(--ink-2); }
+    .video a { color: var(--ink); font-weight: 600; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-top: 16px; }
+    .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .tile .label { color: var(--ink-2); font-size: 13px; }
+    .tile .value { font-size: clamp(22px, 6vw, 30px); font-weight: 650; margin-top: 2px; }
+    .tile .sub { color: var(--ink-2); font-size: 13px; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+    .mix { display: flex; height: 28px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--surface); }
+    .mix span { display: block; height: 100%; min-width: 2px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; color: var(--ink); }
+    .legend .count { color: var(--ink-2); }
+    .chart { position: relative; }
+    .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .chart text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .tooltip {
+      position: absolute; pointer-events: none; z-index: 2; min-width: 170px;
+      background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font-size: 13px;
+    }
+    .tooltip .title { font-weight: 600; margin-bottom: 4px; }
+    .tooltip .row { display: flex; justify-content: space-between; gap: 16px; }
+    .tooltip .row span:last-child { font-variant-numeric: tabular-nums; }
+    details { margin-top: 12px; color: var(--ink-2); }
+    details summary { cursor: pointer; }
+    table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; color: var(--ink); }
+    th, td { text-align: right; padding: 4px 12px; border-bottom: 1px solid var(--grid); }
+    th:first-child, td:first-child { text-align: left; }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 0 16px; }
+    .wordcloud { width: 100%; border-radius: 8px; display: block; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    .filters button {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+      padding: 6px 12px; font-weight: 500;
+    }
+    .filters button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+    .filters input { flex: 1 1 220px; padding: 7px 10px; }
+    .comments { list-style: none; padding: 0; margin: 0; }
+    .comments li { padding: 12px 0; border-top: 1px solid var(--grid); }
+    .comments .head { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); font-size: 13px; }
+    .comments .text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
+    .muted { color: var(--ink-2); }
+    footer { margin-top: 32px; color: var(--ink-2); font-size: 13px; }
+    footer a { color: var(--ink-2); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>YouTube comment sentiment</h1>
+  <p class="lede">Paste a YouTube video link to see how its latest comments feel. Up to 500 of the newest comments are read and labelled positive, neutral or negative.</p>
+
+  <form id="analyse-form" novalidate>
+    <input id="video-url" type="url" name="url" autocomplete="off" required
+           placeholder="https://www.youtube.com/watch?v=..." aria-label="YouTube video link">
+    <button id="analyse-button" type="submit">Analyse</button>
+  </form>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+
+  <div id="results" hidden>
+    <section class="card video" aria-label="Video">
+      <img id="thumb" alt="" width="160" height="90">
+      <div>
+        <a id="video-link" target="_blank" rel="noopener noreferrer"></a>
+        <div id="video-meta" class="meta"></div>
+      </div>
+    </section>
+
+    <section class="tiles" aria-label="Summary">
+      <div class="tile"><div class="label">Comments analysed</div><div class="value" id="t-total"></div><div class="sub" id="t-span"></div></div>
+      <div class="tile"><div class="label">Mood score</div><div class="value" id="t-score"></div><div class="sub">0 all negative, 10 all positive</div></div>
+      <div class="tile"><div class="label"><span class="swatch" style="background:var(--pos)"></span>Positive</div><div class="value" id="t-pos"></div><div class="sub" id="t-pos-n"></div></div>
+      <div class="tile"><div class="label"><span class="swatch" style="background:var(--neg)"></span>Negative</div><div class="value" id="t-neg"></div><div class="sub" id="t-neg-n"></div></div>
+    </section>
+
+    <section class="card" aria-labelledby="mix-title">
+      <h2 id="mix-title">Sentiment mix</h2>
+      <div class="chart" id="mix-chart">
+        <div class="mix" id="mix" role="img"></div>
+      </div>
+      <div class="legend" id="mix-legend"></div>
+    </section>
+
+    <section class="card" aria-labelledby="trend-title">
+      <h2 id="trend-title">Comments over time</h2>
+      <div class="chart" id="trend-chart"></div>
+      <div class="legend" id="trend-legend"></div>
+      <details>
+        <summary>Show as a table</summary>
+        <div id="trend-table"></div>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="cloud-title">
+      <h2 id="cloud-title">Most used words</h2>
+      <img id="wordcloud" class="wordcloud" alt="Word cloud of the most used words in the comments" hidden>
+      <p id="wordcloud-status" class="muted"></p>
+    </section>
+
+    <section class="card" aria-labelledby="comments-title">
+      <h2 id="comments-title">Comments</h2>
+      <div class="filters" id="filters">
+        <input id="search" type="search" placeholder="Search comments" aria-label="Search comments">
+      </div>
+      <ul class="comments" id="comments"></ul>
+      <p id="comments-empty" class="muted" hidden>No comments match.</p>
+    </section>
+  </div>
+
+  <footer>
+    <p>YouTube comment sentiment API by laavanjan. See <a href="/health">/health</a>.
+       The model is a fine-tuned RoBERTa and makes mistakes, especially with sarcasm and non-English comments.
+       Each address can analyse up to 20 new videos an hour; results are kept for an hour.
+       <a href="https://github.com/laavanjan/youtube-comment-sentiment-analyzer" target="_blank" rel="noopener noreferrer">Source code</a>.</p>
+  </footer>
+</main>
+<script src="/static/dashboard.js"></script>
+</body>
+</html>

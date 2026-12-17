@@ -1,4 +1,4 @@
-"""Flask API for the YouTube comment sentiment extension.
+"""Flask API for the YouTube comment sentiment extension and the dashboard at "/".
 
 Labels: -1 negative, 0 neutral, 1 positive.
 
@@ -29,7 +29,7 @@ matplotlib.use("Agg")
 import matplotlib.dates as mdates
 import pandas as pd
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request, send_file, send_from_directory
 from flask_cors import CORS
 from matplotlib.figure import Figure
 from wordcloud import WordCloud
@@ -192,9 +192,19 @@ def handle_too_large(_exc):
     return jsonify({"error": "Request body is too large."}), 413
 
 
+# The dashboard may load only its own script and styles, call only this API, and show YouTube thumbnails.
+DASHBOARD_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                 "img-src 'self' blob: https://i.ytimg.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
 @app.route("/")
 def home():
-    return "YouTube comment sentiment API by laavanjan. See /health."
+    """The dashboard: paste a YouTube link, see the analysis (flask_api/static/dashboard.html)."""
+    response = send_from_directory(app.static_folder, "dashboard.html")
+    response.headers["Content-Security-Policy"] = DASHBOARD_CSP
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.route("/health")
@@ -262,7 +272,7 @@ def analyze_video():
     if wait:
         minutes = max(1, round(wait / 60))
         response = jsonify({"error": f"Too many new videos from your address. Try again in about {minutes} "
-                                     f"minute{'s' if minutes != 1 else ''}, or add your own YouTube key in the extension options."})
+                                     f"minute{'s' if minutes != 1 else ''}, or add your own YouTube key in the browser extension's options."})
         response.headers["Retry-After"] = str(wait)
         return response, 429
 

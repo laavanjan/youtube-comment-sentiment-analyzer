@@ -61,7 +61,9 @@ The API labels the comments in batches of 32, sorted by length, and draws the ch
 
 ### Try it without running anything
 
-The extension uses a hosted copy of the API on AWS Lambda by default, with the server's own YouTube key, so you need no key or server of your own:
+**In the browser:** open the [dashboard](https://dyhnvm54tvnifpxmcwkxmji3tu0guqgi.lambda-url.us-east-1.on.aws/), paste a YouTube link and click **Analyse**. It shows the sentiment mix, comments over time (hover a column for its numbers, or open the table), the most used words, and every comment with filters and search. The address changes to `?v=<video id>`, so a result can be shared.
+
+**As an extension:** the extension uses a hosted copy of the API on AWS Lambda by default, with the server's own YouTube key, so you need no key or server of your own:
 
 1. Download this repository (Code → Download ZIP) and unzip it.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the `yt-chrome-plugin-frontend` folder.

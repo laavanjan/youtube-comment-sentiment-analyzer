@@ -25,7 +25,7 @@ API_URL = f"{API_ROOT}/commentThreads"
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 PAGE_SIZE = 100
 TIMEOUT_SECONDS = 15
-OWN_KEY_HINT = "Add your own YouTube API key in the extension options to keep going."
+OWN_KEY_HINT = "To keep going, add your own YouTube API key in the browser extension's options."
 
 
 class YouTubeError(Exception):
