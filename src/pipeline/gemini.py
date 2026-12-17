@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")  # 2.5-flash is closed to new users
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 LABELS = ["negative", "neutral", "positive"]
 CONFIDENCE = ["high", "medium", "low"]

@@ -1,0 +1,27 @@
+{
+  "split": "validation",
+  "n_sent": 200,
+  "n_answered": 200,
+  "n_kept": 188,
+  "agreement": 0.7979,
+  "macro_f1": 0.798,
+  "confusion_rows_dataset_cols_gemini": [
+    [
+      52,
+      5,
+      1
+    ],
+    [
+      6,
+      48,
+      10
+    ],
+    [
+      8,
+      8,
+      50
+    ]
+  ],
+  "model": "gemini-3.5-flash-lite",
+  "note": "The dataset's labels were themselves made by Gemini (per its dataset card), so this measures consistency, not accuracy."
+}
