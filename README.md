@@ -116,7 +116,7 @@ pytest                                   # also runs the extension's JavaScript 
 dvc repro                                # rebuilds the LightGBM model
 ```
 
-Deploying on one EC2 server, with HTTPS, a budget alert and clean-up steps, is described in [docs/deploy_aws.md](docs/deploy_aws.md).
+Deploying on one EC2 server, with HTTPS, a budget alert and clean-up steps, is described in [docs/deploy_aws.md](docs/deploy_aws.md). To pay only when it is used, the same image also runs on AWS Lambda: see [docs/deploy_lambda.md](docs/deploy_lambda.md). There a new video takes 14–16 s instead of 8.7 s, plus about 15 s after a quiet period, but an idle month costs about nothing.
 
 ## How the model was built
 
