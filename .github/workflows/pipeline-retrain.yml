@@ -1,0 +1,64 @@
+# Steps 4-8: retrain on CPU when there are enough new labels, compare with the live model on the
+# dataset's test split, and promote the new model only if it passes every rule.
+# See docs/continuous_training.md.
+name: Pipeline - retrain
+
+on:
+  schedule:
+    - cron: "0 4 * * 2"   # Tuesdays 04:00 UTC; trains only when there are enough labels
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Train even with few new labels (at least 20)"
+        type: boolean
+        default: false
+      promote:
+        description: "Make the new model live if it passes every rule"
+        type: boolean
+        default: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  PIPELINE_BUCKET: yt-sentiment-pipeline-539247461818
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+
+      - name: Install packages (CPU-only PyTorch)
+        run: |
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-pipeline.txt
+          python -m nltk.downloader stopwords wordnet
+
+      - name: Build the dataset splits
+        run: python -m scripts.prepare_youtube_data
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::539247461818:role/yt-sentiment-github-pipeline
+          aws-region: us-east-1
+          role-duration-seconds: 21600
+
+      - name: Retrain, compare and maybe promote
+        run: >
+          python -m src.pipeline.retrain
+          ${{ inputs.force && '--force' || '' }}
+          ${{ github.event_name == 'workflow_dispatch' && !inputs.promote && '--no-promote' || '' }}

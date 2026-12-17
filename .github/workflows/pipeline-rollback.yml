@@ -1,0 +1,44 @@
+# Put the previous model back live. Run by hand from the Actions tab.
+name: Pipeline - roll back the model
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why are you rolling back?"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  PIPELINE_BUCKET: yt-sentiment-pipeline-539247461818
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install boto3==1.42.10
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::539247461818:role/yt-sentiment-github-pipeline
+          aws-region: us-east-1
+
+      - name: Roll back
+        env:
+          REASON: ${{ inputs.reason }}
+        run: python -m src.pipeline.champion rollback --reason "$REASON"

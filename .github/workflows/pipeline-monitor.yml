@@ -1,0 +1,36 @@
+# Step 9: weekly check of the live API's error rate, speed and label mix. The run fails (and
+# GitHub emails you) when something changes sharply. See docs/continuous_training.md.
+name: Pipeline - monitor
+
+on:
+  schedule:
+    - cron: "0 5 * * 3"   # Wednesdays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install boto3==1.42.10
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::539247461818:role/yt-sentiment-github-pipeline
+          aws-region: us-east-1
+
+      - name: Check the live API
+        run: python -m src.pipeline.monitor

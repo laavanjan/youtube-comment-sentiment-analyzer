@@ -1,0 +1,11 @@
+# The continuous training pipeline (src/pipeline, run by .github/workflows/pipeline-*.yml),
+# on top of the API's packages.
+-r requirements-api.txt
+py3langid==0.4.0
+huggingface_hub==2.7.0   # scripts/prepare_youtube_data.py downloads the dataset
+tqdm==4.70.2
+# Retraining only. Install the CPU-only PyTorch first, to avoid a multi-GB CUDA download:
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+transformers==4.57.6
+onnx==1.17.0
+protobuf==5.29.6         # onnx 1.17 and mlflow 2.17 both work with it
