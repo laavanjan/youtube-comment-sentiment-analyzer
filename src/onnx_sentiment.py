@@ -63,13 +63,22 @@ class OnnxSentimentModel:
         comments change between groupings; macro F1 moves by about 0.004 either way). With
         batch_size=1 every comment always gets the same label.
         """
+        return (self._logits(comments).argmax(axis=-1) - 1).tolist()  # model 0/1/2 -> app -1/0/1
+
+    def predict_proba(self, comments):
+        """Probabilities for negative, neutral and positive (model order 0/1/2), one row per comment."""
+        logits = self._logits(comments)
+        exp = np.exp(logits - logits.max(axis=-1, keepdims=True))
+        return exp / exp.sum(axis=-1, keepdims=True)
+
+    def _logits(self, comments):
         texts = [preprocess(c) for c in comments]
+        logits_out = np.zeros((len(texts), 3), dtype=np.float32)
         if not texts:
-            return []
+            return logits_out
         encodings = self.tokenizer.encode_batch(texts)
         lengths = np.array([len(e.ids) for e in encodings])
         order = np.argsort(lengths, kind="stable")
-        labels = np.empty(len(texts), dtype=np.int64)
         for start in range(0, len(texts), self.batch_size):
             idx = order[start:start + self.batch_size]
             width = int(lengths[idx].max())
@@ -78,6 +87,5 @@ class OnnxSentimentModel:
             for row, i in enumerate(idx):
                 input_ids[row, :lengths[i]] = encodings[i].ids
                 attention_mask[row, :lengths[i]] = 1
-            logits = self.session.run(["logits"], {"input_ids": input_ids, "attention_mask": attention_mask})[0]
-            labels[idx] = logits.argmax(axis=-1) - 1  # model 0/1/2 -> app -1/0/1
-        return labels.tolist()
+            logits_out[idx] = self.session.run(["logits"], {"input_ids": input_ids, "attention_mask": attention_mask})[0]
+        return logits_out

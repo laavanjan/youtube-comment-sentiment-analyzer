@@ -20,7 +20,8 @@ import urllib.request
 from collections import OrderedDict, defaultdict, deque
 from datetime import datetime, timezone
 
-API_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
+API_ROOT = "https://www.googleapis.com/youtube/v3"
+API_URL = f"{API_ROOT}/commentThreads"
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 PAGE_SIZE = 100
 TIMEOUT_SECONDS = 15
@@ -53,10 +54,16 @@ def youtube_error(body):
 
 
 def _get_page(video_id, api_key, page_token, opener):
-    params = {"part": "snippet", "videoId": video_id, "maxResults": str(PAGE_SIZE), "key": api_key}
+    params = {"part": "snippet", "videoId": video_id, "maxResults": str(PAGE_SIZE)}
     if page_token:
         params["pageToken"] = page_token
-    url = f"{API_URL}?{urllib.parse.urlencode(params)}"
+    return get_json("commentThreads", params, api_key, opener)
+
+
+def get_json(endpoint, params, api_key, opener=urllib.request.urlopen):
+    """GET a YouTube Data API endpoint, such as "videos". Errors become YouTubeError,
+    and never contain the key."""
+    url = f"{API_ROOT}/{endpoint}?{urllib.parse.urlencode({**params, 'key': api_key})}"
     try:
         with opener(url, timeout=TIMEOUT_SECONDS) as response:
             return json.loads(response.read().decode("utf-8"))
