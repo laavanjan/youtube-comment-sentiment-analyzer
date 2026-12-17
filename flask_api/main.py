@@ -54,6 +54,8 @@ SENTIMENT_BACKEND = os.environ.get("SENTIMENT_BACKEND", "lightgbm").strip().lowe
 ONNX_MODEL_DIR = ROOT / os.environ.get("ONNX_MODEL_DIR", "models/onnx")
 ONNX_THREADS = int(os.environ.get("ONNX_THREADS", "0"))
 ONNX_BATCH_SIZE = int(os.environ.get("ONNX_BATCH_SIZE", "32"))
+# s3://<bucket>/models/champion.json: load the pipeline's live model from S3 instead of ONNX_MODEL_DIR
+CHAMPION_URI = os.environ.get("CHAMPION_URI", "").strip()
 # Server-side YouTube key for POST /analyze_video (optional; users can bring their own key instead)
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
 ANALYSES_PER_HOUR = int(os.environ.get("ANALYSES_PER_HOUR", "20"))
@@ -102,14 +104,31 @@ def load_sentiment_model():
     if SENTIMENT_BACKEND == "onnx":
         from src.onnx_sentiment import OnnxSentimentModel
 
-        model = OnnxSentimentModel(ONNX_MODEL_DIR, threads=ONNX_THREADS, batch_size=ONNX_BATCH_SIZE)
+        model_dir, champion = ONNX_MODEL_DIR, None
+        if CHAMPION_URI:
+            from src.pipeline.champion import load_champion
+
+            model_dir, champion = load_champion(CHAMPION_URI)
+        model = OnnxSentimentModel(model_dir, threads=ONNX_THREADS, batch_size=ONNX_BATCH_SIZE)
         model.info["backend"] = "onnx"
+        if champion:
+            model.info["champion"] = champion
         return model
     raise ValueError(f"SENTIMENT_BACKEND must be 'lightgbm' or 'onnx', not '{SENTIMENT_BACKEND}'.")
 
 
 class InvalidInput(ValueError):
     """Bad request data. The message is sent back to the caller."""
+
+
+def log_label_mix(endpoint, labels):
+    """One JSON line per answer, for monitoring (src/pipeline/monitor.py reads them from CloudWatch)."""
+    counts = {-1: 0, 0: 0, 1: 0}
+    for label in labels:
+        counts[int(label)] += 1
+    print(json.dumps({"event": "labels", "endpoint": endpoint, "n": len(labels), "neg": counts[-1],
+                      "neu": counts[0], "pos": counts[1],
+                      "model": sentiment_model.info.get("champion") or sentiment_model.info.get("version")}), flush=True)
 
 
 def _json_object():
@@ -191,6 +210,7 @@ def predict():
     except Exception:
         logger.exception("Prediction failed")
         return jsonify({"error": "Prediction failed"}), 500
+    log_label_mix(request.path, predictions)
     return jsonify([{"comment": c, "sentiment": s} for c, s in zip(comments, predictions)])
 
 
@@ -206,6 +226,7 @@ def predict_with_timestamps():
     except Exception:
         logger.exception("Prediction failed")
         return jsonify({"error": "Prediction failed"}), 500
+    log_label_mix(request.path, predictions)
     return jsonify([{"comment": c, "sentiment": str(s), "timestamp": t}
                     for c, s, t in zip(comments, predictions, timestamps)])
 
@@ -254,6 +275,7 @@ def analyze_video():
     except Exception:
         logger.exception("Prediction failed")
         return jsonify({"error": "Prediction failed"}), 500
+    log_label_mix(request.path, labels)
 
     result = {
         "video_id": video_id,

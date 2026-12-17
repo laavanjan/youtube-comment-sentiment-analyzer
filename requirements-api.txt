@@ -14,3 +14,5 @@ nltk==3.9.1
 # The onnx backend (SENTIMENT_BACKEND=onnx). No PyTorch needed.
 onnxruntime==1.32.0
 tokenizers==0.22.2
+# Loading the live model from S3 (CHAMPION_URI) and the continuous training pipeline
+boto3==1.42.10
