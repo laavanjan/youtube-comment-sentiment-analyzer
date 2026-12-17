@@ -131,6 +131,37 @@ docker run -d --name caddy --restart unless-stopped --network host \
 Check `https://api.example.com/health` in the browser, then set the extension's API URL to
 `https://api.example.com` on its options page. The extension asks for permission to reach that address.
 
+### Without a domain: plain HTTP on the Elastic IP
+
+If you have no domain, Caddy can serve plain HTTP on port 80 instead. Use this Caddyfile:
+
+```
+:80 {
+    reverse_proxy 127.0.0.1:5000
+}
+```
+
+Then set the extension's API URL to `http://<elastic-ip>`. Traffic isn't encrypted, so only
+public data should pass through it: comments are public, and the server's YouTube key never
+leaves the server. Port 443 can stay closed.
+
+## 6b. Let people use the server's YouTube key
+
+So that people without a Google key can use the extension, add the key and the proxy setting to
+`api.env`, then recreate the `api` container (step 7). Don't type the key into a shell command,
+where it would end up in the shell history; edit the file with `nano ~/api.env` and run `chmod 600 ~/api.env`.
+
+```
+YOUTUBE_API_KEY=<your key>
+TRUST_PROXY=1
+```
+
+`TRUST_PROXY=1` makes the per-address limit use the real client address that Caddy passes on,
+instead of Caddy's own. Only set it when Caddy is in front: otherwise clients could fake
+their address. `curl -s http://127.0.0.1:5000/health` should then show `"youtube_key": true`.
+The limits (`ANALYSES_PER_HOUR`, `CACHE_MINUTES`, `YOUTUBE_DAILY_UNITS`) are explained in
+`.env.example`.
+
 ## 7. Updating
 
 ```bash
