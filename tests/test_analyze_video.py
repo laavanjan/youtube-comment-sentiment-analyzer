@@ -197,3 +197,27 @@ def test_health_says_whether_there_is_a_key_but_never_shows_it(api):
     client, _ = api
     body = client.get("/health").get_json()
     assert body["youtube_key"] is True and "SECRET-KEY" not in json.dumps(body)
+
+
+def lambda_headers(ip, forwarded_for=None):
+    headers = {"x-amzn-request-context": json.dumps({"http": {"sourceIp": ip, "method": "POST"}})}
+    if forwarded_for:
+        headers["X-Forwarded-For"] = forwarded_for
+    return headers
+
+
+def test_on_lambda_the_limit_uses_the_address_aws_saw(api, monkeypatch):
+    client, _ = api
+    monkeypatch.setattr(main, "TRUST_PROXY", "lambda")
+    post = lambda vid, **h: client.post("/analyze_video", json={"video_id": vid}, headers=lambda_headers(**h)).status_code
+    assert post("aaaaaaaaaa1", ip="1.1.1.1") == 200 and post("aaaaaaaaaa2", ip="1.1.1.1") == 200
+    assert post("aaaaaaaaaa3", ip="1.1.1.1") == 429
+    assert post("aaaaaaaaaa3", ip="1.1.1.1", forwarded_for="9.9.9.9") == 429  # a faked header doesn't help
+    assert post("aaaaaaaaaa3", ip="2.2.2.2") == 200
+
+
+def test_on_lambda_without_request_details_everyone_shares_one_limit(api, monkeypatch):
+    client, _ = api
+    monkeypatch.setattr(main, "TRUST_PROXY", "lambda")
+    codes = [client.post("/analyze_video", json={"video_id": v}).status_code for v in ("aaaaaaaaaa1", "aaaaaaaaaa2", "aaaaaaaaaa3")]
+    assert codes == [200, 200, 429]

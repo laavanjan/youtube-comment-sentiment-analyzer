@@ -16,6 +16,7 @@ except ImportError:
 
 import hashlib
 import io
+import json
 import logging
 import os
 import pickle
@@ -58,7 +59,12 @@ YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
 ANALYSES_PER_HOUR = int(os.environ.get("ANALYSES_PER_HOUR", "20"))
 CACHE_MINUTES = int(os.environ.get("CACHE_MINUTES", "60"))
 YOUTUBE_DAILY_UNITS = int(os.environ.get("YOUTUBE_DAILY_UNITS", "9000"))
-TRUST_PROXY = os.environ.get("TRUST_PROXY", "0").lower() in ("1", "true", "yes")
+# Where the client's address comes from, for the per-address limit: "0" the connection itself,
+# "1" X-Forwarded-For set by a reverse proxy such as Caddy, "lambda" the request details that the
+# AWS Lambda Web Adapter passes on (clients can't fake these; X-Forwarded-For they can)
+TRUST_PROXY = os.environ.get("TRUST_PROXY", "0").strip().lower()
+if TRUST_PROXY in ("true", "yes"):
+    TRUST_PROXY = "1"
 
 logger = logging.getLogger("flask_api")
 
@@ -147,7 +153,7 @@ sentiment_model = load_sentiment_model()
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 CORS(app, origins=ALLOWED_ORIGINS or [re.compile(r"^chrome-extension://[a-z]+$")])
-if TRUST_PROXY:  # behind a reverse proxy such as Caddy: take the client address from X-Forwarded-For
+if TRUST_PROXY == "1":  # behind a reverse proxy such as Caddy: take the client address from X-Forwarded-For
     from werkzeug.middleware.proxy_fix import ProxyFix
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
@@ -204,6 +210,15 @@ def predict_with_timestamps():
                     for c, s, t in zip(comments, predictions, timestamps)])
 
 
+def client_address():
+    if TRUST_PROXY == "lambda":
+        try:
+            return json.loads(request.headers["x-amzn-request-context"])["http"]["sourceIp"]
+        except (KeyError, TypeError, ValueError):
+            return "unknown"
+    return request.remote_addr or "unknown"
+
+
 @app.route("/analyze_video", methods=["POST"])
 def analyze_video():
     """Fetch a video's latest comments with the server's YouTube key and label them.
@@ -222,7 +237,7 @@ def analyze_video():
     if cached is not None:
         return jsonify({**cached, "cached": True})
 
-    wait = rate_limiter.hit(request.remote_addr or "unknown")
+    wait = rate_limiter.hit(client_address())
     if wait:
         minutes = max(1, round(wait / 60))
         response = jsonify({"error": f"Too many new videos from your address. Try again in about {minutes} "
