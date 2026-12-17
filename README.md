@@ -134,7 +134,7 @@ The original Reddit experiments (notebooks 1–8) that led to the LightGBM model
 
 ## Licence and credits
 
-Licence: TBD.
+The code is released under the [MIT licence](LICENSE). The fine-tuned model is released separately, on Hugging Face, under CC BY-SA 4.0 (see below). The datasets keep their own licences.
 
 - Base model: [cardiffnlp/twitter-roberta-base-sentiment-latest](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) by Cardiff NLP (CC BY 4.0).
 - YouTube data: [AmaanP314/youtube-comment-sentiment](https://huggingface.co/datasets/AmaanP314/youtube-comment-sentiment) by Amaan Poonawala (CC BY-SA 4.0). The fine-tuned model is therefore released under CC BY-SA 4.0.
