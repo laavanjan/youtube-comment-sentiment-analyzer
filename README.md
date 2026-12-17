@@ -140,6 +140,10 @@ Deploying on one EC2 server, with HTTPS, a budget alert and clean-up steps, is d
 
 The original Reddit experiments (notebooks 1–8) that led to the LightGBM model are described in [docs/experiments.md](docs/experiments.md). That model scores 0.766 macro F1 on its own Reddit test set (`results/lightgbm_reddit.json`).
 
+## Continuous training
+
+Every week GitHub Actions collects new comments from popular videos, has Gemini label the ones the model is least sure about, and retrains when there are enough labels. A new model goes live only if it beats the current one on the dataset's test split, and it can be rolled back. See [docs/continuous_training.md](docs/continuous_training.md).
+
 ## Limitations
 
 - **English only.** Non-English and mixed-language comments that get past the language filter are often misread.
